@@ -7,6 +7,8 @@ import * as THREE from "three";
 import {OrbitControls} from "./vendor/three/OrbitControls.js";
 import {createClip, keyAt, teleportMotion} from "./motion.js";
 import {hdModels,modelSelector} from "./model-quality.js";
+import {outfit} from "./hd-models.js";
+import {actorShadows} from "./hd-light.js";
 import {staticModel, polBrowser} from "./pol.js";
 import {bladeTrail, attachSword, socketMotion, swordView} from "./sword.js";
 
@@ -178,6 +180,7 @@ export async function createViewer(api,showTexture,control) {
   const render = () => {
     if (!viewport.clientWidth) return;
     // The viewer fits each clip to two units. Game actors use 1/63.5.
+    if (hdModels && model?.details) actorShadows(renderer,scene,camera,63.5*model.group.scale.x);
     renderer.render(scene,camera);
   };
   // OrbitControls emits change during auto-rotation. The animation frame
@@ -447,16 +450,15 @@ export async function createViewer(api,showTexture,control) {
     data.materials.forEach((mat,i)=>{
       const map=maps[i],btn=document.createElement("button");
       if (map) {
-        const preview=textures.get(i),image=preview??map.image;
-        const img=preview?new Image():image;
-        if(preview){
-          const thumb=document.createElement("canvas");
-          thumb.width=thumb.height=120;
-          thumb.getContext("2d").drawImage(preview,0,0,120,120);
-          img.src=thumb.toDataURL();
-        }
+        const preview=textures.get(i)?.dataset?.layer;
+        const img=preview?new Image():map.image;
         const desc=document.createElement("span");
-        desc.textContent=image.width+" × "+image.height+" px";
+        if(preview){
+          desc.textContent="正在解码…";
+          img.onload=()=>{desc.textContent=img.naturalWidth+" × "+img.naturalHeight+" px";};
+          img.onerror=()=>{desc.textContent="无法解码该贴图";};
+          img.src=preview;
+        }else desc.textContent=img.width+" × "+img.height+" px";
         btn.append(img,file(mat),desc);
         btn.title=mat.path;
         btn.onclick=()=>showTexture(item.pack,mat,preview);
@@ -532,6 +534,16 @@ export async function createViewer(api,showTexture,control) {
           +(missing ? " · "+missing+" 项使用法线预览" : "");
       } else if (defaults[key(folder(item))]) {
         pending.actor=key(folder(item));
+        const wardrobe=new Map();
+        const idle=actionCode(item)==="c01" && pending.body.length===1 ? ()=>{
+          if(model!==pending || !hdModels) return;
+          display(tick);
+          model.refreshInfo();
+          render();
+        } : null;
+        const details=pending.body.map((mesh,i)=>outfit(mesh,pending.clip,i,pending.actor,
+          data.materials[data.groups[i].material]?.name,wardrobe,{idle}));
+        if (details.some(Boolean)) pending.details=details;
         if (usesTeleport(item)) {
           prepareTeleport(pending);
           for (const mesh of pending.body) mesh.material.transparent=true;

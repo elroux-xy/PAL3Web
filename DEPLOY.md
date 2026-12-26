@@ -1,8 +1,8 @@
-# PAL3Web v0.1.1 双平台部署
+# PAL3Web v0.1.2 双平台部署
 
 请在可写目录解压。原版游戏另放，选择本传的安装目录，保留 `basedata`、`scene`、`music`、`movie` 和 `snd`。启动器只读检查本传角色、渝州场景及音乐索引。出现缺失提示时检查路径、游戏版本与读取权限。
 
-默认仅本机访问，首选 http://127.0.0.1:8313/ 。首次端口不可用时可确认保存建议端口。以后遇到冲突会停止并保留原配置。请从原浏览器先导出网页存档，再更换主机、端口、协议或浏览器。缓存不含网页存档。当前使用原版角色，旧高清偏好自动回退。存档管理保留浏览器选文件导入，服务不读取共享存档目录。
+默认仅本机访问，首选 http://127.0.0.1:8313/ 。首次端口不可用时可确认保存建议端口。以后遇到冲突会停止并保留原配置。请从原浏览器先导出网页存档，再更换主机、端口、协议或浏览器。缓存不含网页存档。默认使用原版角色，另可按[模型包安装说明](ASSETS.md)启用本地高清模型。存档管理保留浏览器选文件导入，服务不读取共享存档目录。
 
 ## Windows x64 便携 ZIP
 
@@ -21,7 +21,7 @@ Windows 程序已在 Wine 隔离环境中运行，PowerShell 下载和校验单�
 准备 Bash、GNU coreutils、Docker Engine 与支持 `up --wait` 的 Compose 插件。以有 Docker 权限的普通用户操作，无需宿主机 Python。首次构建会从镜像仓库和 PyPI 下载文件。
 
 ```sh
-tar -xzf PAL3Web-v0.1.1-Linux-Docker.tar.gz
+tar -xzf PAL3Web-v0.1.2-Linux-Docker.tar.gz
 cd PAL3Web
 ./start.sh
 ./start.sh status
@@ -64,7 +64,7 @@ python3 -I -B pack.py --out ../artifacts
 
 ## 存档、升级和迁移
 
-v0.1.1 沿用 v0.1.0 的存档格式。切换版本后，在原地址保存当前进度再刷新页面，或点「存档后更新」。无需清理网站数据。
+v0.1.2 兼容 v0.1.0 和 v0.1.1 的存档格式。若有兼容模型包，仅迁移 `resourcepacks/hd-characters`。不要用旧补丁覆盖新程序。切换版本后，在原地址保存当前进度再刷新页面，或点「存档后更新」。无需清理网站数据。
 
 进度保存在浏览器当前配置的本地存储中。协议、主机或端口变动都会切换来源，例如同一台机器的 `localhost` 和 `127.0.0.1` 使用不同存储。无痕模式结束、清理网站数据、浏览器回收存储可能造成进度丢失。更新程序、改访问范围或卸载前，先在原地址按[首页步骤](README.md)导出，保留独立副本。
 
@@ -85,6 +85,6 @@ v0.1.1 沿用 v0.1.0 的存档格式。切换版本后，在原地址保存当�
 
 ## 校验与开发
 
-先确认源码或构建产物来自可信渠道。对照同一版本的 `SHA256SUMS.txt`，在 Windows PowerShell 运行 `Get-FileHash .\PAL3Web-v0.1.1-Windows-x64.zip -Algorithm SHA256`，或在 Linux 运行 `sha256sum PAL3Web-v0.1.1-Linux-Docker.tar.gz`。摘要可以发现文件变化，来源可信度需要另行确认。请勿以管理员身份运行不明启动器。
+先确认源码或构建产物来自可信渠道。对照同一版本的 `SHA256SUMS.txt`，在 Windows PowerShell 运行 `Get-FileHash .\PAL3Web-v0.1.2-Windows-x64.zip -Algorithm SHA256`，或在 Linux 运行 `sha256sum PAL3Web-v0.1.2-Linux-Docker.tar.gz`。摘要可以发现文件变化，来源可信度需要另行确认。请勿以管理员身份运行不明启动器。
 
 源码运行、测试与改动后的检查见[参与贡献](CONTRIBUTING.md)。如果只需要运行部署包，无需安装开发工具。

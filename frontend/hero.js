@@ -1,5 +1,6 @@
 import {requiredTexture} from "./network.js";
 import {assetURL} from "./resources.js";
+import {outfit} from "./hd-models.js";
 import * as THREE from "three";
 import {actorFactory} from "./story-actors.js";
 import {createClip} from "./motion.js";
@@ -27,6 +28,7 @@ export async function loadHero(api,role="101") {
   const compatible=actions.every(a=>a.groups.length===idle.groups.length &&
     a.groups.every((g,i)=>g.source.length===idle.groups[i].source.length &&
       g.source.every((v,j)=>v===idle.groups[i].source[j])));
+  const wardrobe=new Map();
   let hd=false;
   const surfaces=(compatible?[idle]:actions).map((model,k)=>model.groups.map((g,i)=>{
     const geometry=new THREE.BufferGeometry();
@@ -39,7 +41,7 @@ export async function loadHero(api,role="101") {
     mesh.frustumCulled=false;
     body.add(mesh);
     mesh.visible=k===0;
-    return {mesh,position,from:position.array.slice()};
+    return {mesh,position,from:position.array.slice(),detail:outfit(mesh,clips[k],i,role,model.materials[g.material].name,wardrobe)};
   }));
   let parts=surfaces[0];
   const shadow=new THREE.Mesh(new THREE.PlaneGeometry(54,40),new THREE.ShaderMaterial({
@@ -70,11 +72,12 @@ export async function loadHero(api,role="101") {
     elapsed+=dt;
     blend=snap?1:Math.min(1,blend+dt/.12);
     const clip=clips[action];
-    parts.forEach(({position,from},i)=>{
+    parts.forEach(({position,from,detail},i)=>{
       const values=position.array;
       clip.sample(i,(elapsed*clip.hz)%clip.duration,values);
       if (blend<1) for (let j=0;j<values.length;j++) values[j]=THREE.MathUtils.lerp(from[j],values[j],blend);
       position.needsUpdate=true;
+      detail?.update(hd);
     });
   }
   function spawn(layer,point,heading=0,restoring=false) {
@@ -178,6 +181,7 @@ export async function loadHero(api,role="101") {
   return {root,shade,spawn,follow,update,perform,
     setHD(value){
       hd=value;
+      for(const p of parts) p.detail?.update(hd);
       special?.setHD(hd);
     },
     face(p){body.rotation.y=Math.atan2(p.x-root.position.x,p.z-root.position.z);},

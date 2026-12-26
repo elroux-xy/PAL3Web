@@ -6,6 +6,7 @@ import {swordMesh,socketMotion} from "./sword.js";
 import {createClip} from "./motion.js";
 import {ground,terrain,TILE} from "./navigation.js";
 import {tilePoint} from "./exploration.js";
+import {outfit} from "./hd-models.js";
 
 // PAL3 ActorConstants. Some unarmed actions (hurt, faint, use item, flee)
 // have animated hand tags too. Only the armed actions use the equipped POL.
@@ -65,7 +66,7 @@ export async function actorFactory(api,data,equipped) {
     const shade=data.shade??new THREE.Color();
     const idle=actions.has(role+"c01")?"c01":actions.has(role+"z0")?"z0":"z1";
     const walk=actions.has(role+"z4")?"z4":"z3";
-    const root=new THREE.Group(),poses=new Map();
+    const root=new THREE.Group(),poses=new Map(),layouts=new Map();
     let active,elapsed=0,loop=-1,hd=false;
     const obj={root,role,shade,auto:true,
       prepareWeapon(name){
@@ -154,8 +155,10 @@ export async function actorFactory(api,data,equipped) {
           mesh.frustumCulled=false;
           group.add(mesh);
           const attr=geometry.attributes.position;
+          const hdBody=hd===true && outfit(mesh,clip,i,role,material.name,layouts);
           return {sample:attr.array,update(){
             attr.needsUpdate=true;
+            if(hdBody) hdBody.update(true);
           }};
         });
         const frames=obj.weapon && model.sockets?.tag_weapon1;
@@ -187,6 +190,7 @@ export async function actorFactory(api,data,equipped) {
       const next=mode?"106":"105";
       if (role===next) return;
       role=obj.role=next;
+      layouts.clear();
       play(idle);
     };
     Object.assign(obj,{play,sample,setHD,changeSkin});

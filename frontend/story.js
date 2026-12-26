@@ -10,6 +10,7 @@ import {iphone} from "./touch-pad.js";
 import {assetURL,playMovie} from "./resources.js";
 import {movieBackdrop} from "./fullscreen.js";
 import {hdModels,modelSelector} from "./model-quality.js";
+import {actorShadows} from "./hd-light.js";
 import {restoreFlight} from "./flight-progress.js";
 import {mazeLanding,mazeFlightBlock,swordFlight} from "./sword-flight.js";
 import {encamp} from "./encamp.js";
@@ -316,6 +317,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     snowfall?.update(camera,elapsed);
     world.prepareFrame(renderer,camera);
     showHull(world,steering()?.pilot,camera);
+    if(hdModels) actorShadows(renderer,world.scene,camera);
     if (items) items.draw(renderer,camera,player?.root);
     else renderer.render(world.scene,camera);
   }

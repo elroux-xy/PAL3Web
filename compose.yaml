@@ -17,6 +17,12 @@ services:
       PAL3_LAN_HOSTS: "${WEB_LAN:-}"
     volumes:
       - type: bind
+        source: ./resourcepacks
+        target: /app/resourcepacks
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: "${WEB_GAME:?use start.sh}"
         target: /game
         read_only: true

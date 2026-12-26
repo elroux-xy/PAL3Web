@@ -40,6 +40,10 @@ document.querySelectorAll("[data-icon]").forEach(el => {
   if (el.title) el.setAttribute("aria-label", el.title);
 });
 for (const id of ["expand","storyFull","worldFull"]) fullscreenButton($(id));
+$("resourceSettings").onclick=async()=>{
+  const {manageResources}=await import("./resource-manager.js");
+  manageResources($("resourcePacks"));
+};
 $("packSettings").onclick=async()=>{
   const {packControls}=await import("./scene-packs.js");
   packControls($("scenePacks"));
@@ -375,7 +379,7 @@ function showTexture(pack,item,preview) {
   $("resolution").textContent = "正在解码…";
   img.onload = ()=>{ $("resolution").textContent = img.naturalWidth+" × "+img.naturalHeight+" px"; };
   img.onerror = ()=>{ $("resolution").textContent = "无法解码该贴图"; };
-  img.src = preview ? preview.toDataURL() : assetURL("texture/"+pack+"/"+item.id);
+  img.src = preview || assetURL("texture/"+pack+"/"+item.id);
   $("picture").showModal();
 }
 $("gallery").onclick = () => {
