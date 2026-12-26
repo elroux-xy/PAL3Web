@@ -16,12 +16,12 @@ Copyright © 2026 听剑阁项目贡献者。程序中有权许可的部分按 [
 ## 各平台携带的内容
 
 - 源码运行使用 [Python 依赖清单](requirements.txt)。Linux 包提供[构建配方](Dockerfile)与 [Linux 锁定清单](linux.lock)。用户本地拉取固定摘要的 Python 3.13.18 slim-trixie 镜像并安装 18 个包。归档不含容器镜像。基础系统各组件保留各自许可。
-- Windows 便携预览按 [Windows 锁定清单](windows.lock.json) 打包 CPython 3.14.11 x64 嵌入式运行时及下表 19 个包。调整 `python314._pth` 搜索路径，省略 Mutagen 命令行手册和 FFmpeg 可执行文件。保留 `runtime/LICENSE.txt`、`runtime/packages` 下各库的 `.dist-info` 许可、元数据及随附的软件物料清单。
+- Windows 部署包不附带 Python、DLL、wheel 或转码器。首次启动按 [Windows 锁定清单](windows.lock.json) 在本机安装 CPython 3.14.11 x64 嵌入式运行时及下表 19 个包。调整 `python314._pth` 搜索路径，省略 Mutagen 命令行手册和 FFmpeg 可执行文件。保留 `runtime/LICENSE.txt`、`runtime/packages` 下各库的 `.dist-info` 许可、元数据及随附的软件物料清单。
 - CPython 适用 PSF-2.0 及所附历史和第三方声明。请查阅 [Python 许可](https://docs.python.org/3.14/license.html) 及索引中的 `python` 源码和 `pythonSpdx` 嵌入式运行时组件清单。随附的 OpenSSL、libffi、SQLite、压缩库及 Microsoft 运行库等应分别核对其声明与分发条件。
 
 ## Python 包
 
-以下版本对应预览构建。除 colorama 仅用于 Windows 外，两平台使用相同的包版本。许可列概括 Python 项目自身声明，原生扩展及捆绑库另见各发行文件附带的条款。
+以下版本对应本机安装。除 colorama 仅用于 Windows 外，两平台使用相同的包版本。许可列概括 Python 项目自身声明，原生扩展及捆绑库另见各发行文件附带的条款。
 
 | 组件 | 版本 | 许可 |
 | --- | --- | --- |
@@ -47,10 +47,10 @@ Copyright © 2026 听剑阁项目贡献者。程序中有权许可的部分按 [
 
 ## 转码与对应源码
 
-Windows 运行时的 `LICENSE.txt` 还包含 Microsoft 可分发代码的专门条件，适用于随附的运行库。请保留完整文本。Pillow 与 pydantic_core 的组件清单在各自的 `.dist-info/sboms` 目录下，其中可能列出可选功能及其许可，例如 FriBiDi 和 libimagequant。再分发前请结合实际生成的二进制、构建选项和源码复核这些条目。
+本机下载的 Windows 运行时的 `LICENSE.txt` 还包含 Microsoft 可分发代码的专门条件，适用于随附的运行库。请保留完整文本。Pillow 与 pydantic_core 的组件清单在各自的 `.dist-info/sboms` 目录下，其中可能列出可选功能及其许可，例如 FriBiDi 和 libimagequant。再分发前请结合实际生成的二进制、构建选项和源码复核这些条目。
 
 Windows 在首次运行时从锁定的 imageio-ffmpeg wheel 校验并提取 FFmpeg 7.1，Linux 在本机构建时从对应 wheel 安装 FFmpeg 7.0.2。具体构建的许可、编解码库及配置请以该程序的 `-L`、`-version` 和 `-buildconf` 输出与相应上游声明为准。封装库的许可不覆盖 FFmpeg 二进制。
 
-两个预览包内均有本项目源码、[构建脚本](pack.py)、启动脚本及[重建说明](DEPLOY.md)。在[上游索引](upstream-sources.json)的 `sdists` 按包名和版本获取对应 PyPI 源码包，包括 Mutagen，用同条记录的 SHA-256 校验。锁定清单另列构建时使用的二进制包摘要。
+两个部署包内均有本项目源码、[构建脚本](pack.py)、启动脚本及[重建说明](DEPLOY.md)。在[上游索引](upstream-sources.json)的 `sdists` 按包名和版本获取对应 PyPI 源码包，包括 Mutagen，用同条记录的 SHA-256 校验。锁定清单另列构建时使用的二进制包摘要。
 
 如要再分发，须核对具体版本及所有附带组件的许可、署名、修改说明和对应完整源码交付要求。上游链接与摘要仅用于追溯。对需要随发行提供的源码、构建资料与许可文本，应另行备齐并保持可获取。

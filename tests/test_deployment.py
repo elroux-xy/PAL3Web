@@ -36,3 +36,29 @@ class DeploymentTests(unittest.TestCase):
             (root / "BaseData" / "BASEDATA.CPK").write_bytes(b"invalid")
             with self.assertRaisesRegex(ValueError, "文件头"):
                 validate_game(root)
+
+    def test_runtime_install_is_atomic(self):
+        import pack
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            deps = root / "dependencies"
+            source = {"windows.lock.json": b"{}"}
+            with patch.object(pack, "windows", side_effect=ValueError("download failed")):
+                with self.assertRaises(ValueError):
+                    pack.install_runtime(root, source, deps)
+            self.assertFalse((root / "runtime").exists())
+            payload = {"runtime/python.exe": b"sample", "unrelated": b"ignore"}
+            with patch.object(pack, "windows", return_value=payload):
+                pack.install_runtime(root, source, deps)
+                self.assertEqual((root / "runtime/python.exe").read_bytes(), b"sample")
+                self.assertFalse((root / "unrelated").exists())
+                with self.assertRaises(ValueError):
+                    pack.install_runtime(root, source, deps)
+
+    def test_reject_bad_cache(self):
+        import pack
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "python.zip").write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                pack.dependency(root, "python.zip", {"sha256": "0" * 64}, True)

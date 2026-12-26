@@ -1,4 +1,4 @@
-# PAL3Web 双平台本机预览
+# PAL3Web v0.1.0 双平台部署
 
 请在可写目录解压。原版游戏另放，选择本传的安装目录，保留 `basedata`、`scene`、`music`、`movie` 和 `snd`。启动器只读检查本传角色、渝州场景及音乐索引。出现缺失提示时检查路径、游戏版本与读取权限。
 
@@ -6,10 +6,13 @@
 
 ## Windows x64 便携 ZIP
 
-1. 解压整个 ZIP，双击 `start.bat` 并选择本传目录。无需另装 Python、Git、Docker 或管理员权限。等待健康检查通过后自动打开默认浏览器，启动窗口保持运行。重复启动会打开已有实例。
-2. 首次转码准备需要联网。启动器从 PyPI 获取 [锁定清单](windows.lock.json) 中的 Windows imageio-ffmpeg wheel，核对文件和转码程序的 SHA-256 后仅安装对应程序到本机。ZIP 不含该 EXE。后续校验通过可离线复用。
-3. 无网络时，在联网机器按清单的 `ffmpeg.wheel` 找到同名 `wheels` 条目的下载地址，把该文件按原名放入数据目录再启动。校验失败时移走损坏的文件，按清单重新获取。请勿使用来历不明的程序。
-4. 双击 `stop.bat` 请求当前数据目录的服务正常退出。更换游戏目录、端口或访问范围前先停止，双击 `configure.bat` 重新选择。配置完成再启动。
+1. 使用 Windows 10/11 x64，保留系统自带的 Windows PowerShell 5.1。选一个短且可写的新目录完整解压 ZIP，双击 `start.bat`。无需预装 Python、Git、Docker 或管理员权限。
+2. 首次启动会按[锁定清单](windows.lock.json)从 Python 官网下载嵌入式 CPython 3.14.11，再从 PyPI 获取 19 个 wheel。每项都检查 SHA-256，通过后在程序目录下创建 `runtime`，下载缓存保存在 `dependencies`。不要把这个目录放到游戏目录里。准备完成后选择本传目录，等待本机转码器校验和健康检查，浏览器自动打开。保持启动窗口运行。重复启动复用已有实例。
+3. 离线安装可提前在解压后的 `PAL3Web` 下建立 `dependencies`，按清单的 `python.url` 下载并保存为 `python.zip`，按 `wheels` 下载全部文件且保留每个键指定的文件名。文件需与锁定版本完全一致。启动器还会检查从 imageio-ffmpeg wheel 提取的转码程序摘要。缺文件时尝试联网，校验失败请移走对应的损坏文件后重试，勿关闭系统防护。
+4. 双击 `stop.bat` 请求当前数据目录的服务正常退出。更换游戏目录、端口或访问范围前先停止本实例，双击 `configure.bat` 重新选择，再启动。
+5. 升级使用新的空目录。不要把旧 `runtime` 复制进来。若需重新安装，先停止，再将旧程序目录移走并解压原包。卸载时删除解压目录，按需保留下方数据目录。浏览器中的存档需单独管理。
+
+Windows 程序已在 Wine 隔离环境中运行，PowerShell 下载和校验单独测试。尚未验证原生 Windows 文件夹选择与默认浏览器唤起。
 
 数据目录默认为 `%LOCALAPPDATA%\PAL3Web`，包含 `settings.json`、`server.log`、转码器和 `.cache`。新版本解压到新目录，停止旧服务后启动新版本。回退时反向操作。卸载可在停止后移除解压目录，自行决定是否保留数据目录。
 
@@ -18,7 +21,7 @@
 准备 Bash、GNU coreutils、Docker Engine 与支持 `up --wait` 的 Compose 插件。以有 Docker 权限的普通用户操作，无需宿主机 Python。首次构建会从镜像仓库和 PyPI 下载文件。
 
 ```sh
-tar -xzf PAL3Web-preview-Linux-Docker.tar.gz
+tar -xzf PAL3Web-v0.1.0-Linux-Docker.tar.gz
 cd PAL3Web
 ./start.sh
 ./start.sh status
@@ -47,17 +50,17 @@ cd PAL3Web
 - 局域网仅适合可信环境。配置时显式设置 `PAL3_LAN_HOSTS` 为本机实际使用的 IPv4 地址或域名，多个以逗号隔开。例如在 Linux 停止后执行 `PAL3_LAN_HOSTS=play.example.test ./start.sh configure`，将示例替换为实际地址。Windows 可在命令提示符设置变量后运行 `configure.bat`。不接受通配符。开启后监听全部 IPv4 接口，同时校验 Host。将变量清空后再次配置恢复本机模式。没有内置登录保护，主机名校验不能隔离访问者。不要将服务直接暴露到公网。脚本不修改防火墙。
 - 两个系统都应先查看启动窗口提示。目录必须完整、可读，数据目录可写。Linux 挂载要求当前用户具备读取权限。端口被占用时不要停止其他程序来强占端口。
 
-## 在 Linux 本地重建预览包
+## 在 Linux 本地重建部署包
 
-使用经过校验的完整源码和 Python 3.13 标准库，无需游戏数据。依赖缓存与输出使用独立目录，输出目录必须尚不存在。
+使用经过校验的完整源码和 Python 3.13 标准库，无需游戏数据。输出目录必须位于源码树外且尚不存在。
 
 ```sh
 sha256sum -c SOURCES.sha256
-python3 -B pack.py --deps ../dependencies --out ../artifacts --download
+python3 -I -B pack.py --out ../artifacts
 (cd ../artifacts && sha256sum -c SHA256SUMS.txt)
 ```
 
-已有离线缓存时省略 `--download`。构建器只读取清单指定的源码及锁定依赖，核对原始文件摘要，分别生成 ZIP 和 TAR.GZ，再逐项回读。Linux 包只带源码和本地构建配方。Windows 包使用 CPython 3.14.11 嵌入式 x64，调整 `python314._pth` 以加载程序与依赖，保留运行时及各库自带许可文件。详见[依赖说明](THIRD_PARTY_NOTICES.md)。本地验收不等于已取得全部组件的分发许可。
+部署包仅包含经 `SOURCES.sha256` 校验的源码、说明和构建配方。构建器逐项回读 ZIP 和 TAR.GZ，默认不联网。两端的运行库都由用户端准备。`--deps` 用于在本地生成含运行库的私有测试包，不用于发行。请勿分享运行后的目录或数据目录。依赖及对应源码见[第三方说明](THIRD_PARTY_NOTICES.md)。
 
 ## 存档、升级和迁移
 
@@ -80,6 +83,6 @@ python3 -B pack.py --deps ../dependencies --out ../artifacts --download
 
 ## 校验与开发
 
-先确认源码或构建产物来自可信渠道。对照同一版本的 `SHA256SUMS.txt`，在 Windows PowerShell 运行 `Get-FileHash .\PAL3Web-preview-Windows-x64.zip -Algorithm SHA256`，或在 Linux 运行 `sha256sum PAL3Web-preview-Linux-Docker.tar.gz`。摘要可以发现文件变化，来源可信度需要另行确认。请勿以管理员身份运行不明启动器。
+先确认源码或构建产物来自可信渠道。对照同一版本的 `SHA256SUMS.txt`，在 Windows PowerShell 运行 `Get-FileHash .\PAL3Web-v0.1.0-Windows-x64.zip -Algorithm SHA256`，或在 Linux 运行 `sha256sum PAL3Web-v0.1.0-Linux-Docker.tar.gz`。摘要可以发现文件变化，来源可信度需要另行确认。请勿以管理员身份运行不明启动器。
 
-源码运行、测试与改动后的检查见[参与贡献](CONTRIBUTING.md)。如果只需要运行预览包，无需安装开发工具。
+源码运行、测试与改动后的检查见[参与贡献](CONTRIBUTING.md)。如果只需要运行部署包，无需安装开发工具。

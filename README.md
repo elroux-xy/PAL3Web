@@ -2,16 +2,18 @@
 
 用自己的正版《仙剑奇侠传三》本传数据，在浏览器中游玩。这个非官方项目提供本地网页程序，可从「进入游戏」开始剧情、继续存档，也可单独体验场景漫游、模型查看和战斗模拟器。
 
-**当前为未发布的本地预览。** 需要支持 WebGL 2 的浏览器和完整的本传安装目录。程序不含原版游戏、高清角色包或玩家存档，不支持《问情篇》。请先看[目录示例和资源范围](ASSETS.md)。
+**v0.1.0 · 首个公开版本。** 需要支持 WebGL 2 的浏览器和完整的本传安装目录。程序不含原版游戏、高清角色包或玩家存档，不支持《问情篇》。请先看[目录示例和资源范围](ASSETS.md)。
 
 ## 快速开始
 
-以下文件名对应[从源码构建](DEPLOY.md)得到的预览包。解压到可写的新目录，保留整个 `PAL3Web` 文件夹。
+从仓库的 **Releases → v0.1.0 → Assets** 下载对应系统的部署包和 `SHA256SUMS.txt`，按[部署指南](DEPLOY.md)校验。解压到可写的新目录，保留整个 `PAL3Web` 文件夹。
 
 | 平台 | 第一次启动 | 停止 |
 | --- | --- | --- |
-| Windows x64 | 完整解压 `PAL3Web-preview-Windows-x64.zip`，双击 `start.bat`，选择本传目录。首次联网获取转码器，浏览器将自动打开 | 双击 `stop.bat` |
-| Linux x86-64 | 安装 Docker Engine 和 Compose 插件，解压 `PAL3Web-preview-Linux-Docker.tar.gz`，在 `PAL3Web` 内运行 `./start.sh`，按提示输入本传目录。首次构建需要联网 | `./start.sh stop` |
+| Windows x64 | 完整解压 `PAL3Web-v0.1.0-Windows-x64.zip`，双击 `start.bat`，选择本传目录。首次联网准备 Python、依赖和转码器，无需预装 Python | 双击 `stop.bat` |
+| Linux x86-64 | 安装 Docker Engine 和 Compose 插件，解压 `PAL3Web-v0.1.0-Linux-Docker.tar.gz`，在 `PAL3Web` 内运行 `./start.sh`，按提示输入本传目录。首次构建需要联网 | `./start.sh stop` |
+
+Windows 版经过 Wine 兼容环境测试，尚未在原生 Windows 桌面验证。两端首次安装需联网，Windows 另支持[预先准备依赖](DEPLOY.md)。
 
 在服务所在电脑上打开启动器显示的地址，默认是 http://127.0.0.1:8313/ 。选择「进入游戏 → 新的故事」。如果浏览器限制声音，先点击游戏画面。仅限自己的电脑或可信网络使用，程序没有登录保护。
 

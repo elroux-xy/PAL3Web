@@ -1,4 +1,4 @@
-"""Build two local preview archives from a verified PAL3Web source export."""
+"""Build PAL3Web source distributions or install the pinned Windows runtime locally."""
 import argparse
 import gzip
 from hashlib import sha256
@@ -13,8 +13,9 @@ from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
-WIN = "PAL3Web-preview-Windows-x64.zip"
-LINUX = "PAL3Web-preview-Linux-Docker.tar.gz"
+VERSION = "v0.1.0"
+WIN = f"PAL3Web-{VERSION}-Windows-x64.zip"
+LINUX = f"PAL3Web-{VERSION}-Linux-Docker.tar.gz"
 LIST = "SOURCES.sha256"
 
 
@@ -49,14 +50,17 @@ def dependency(folder, name, spec, download):
     require(Path(name).name == name and name.endswith((".whl", ".zip")), "invalid dependency")
     path = folder / name
     if not path.exists() and download:
+        print("Downloading", name, flush=True)
         url = spec["url"]
         require(url.startswith(("https://www.python.org/ftp/python/3.14.11/",
                                 "https://files.pythonhosted.org/packages/")), "invalid source")
         with urlopen(url, timeout=90) as reply:
             data = reply.read(80 * 1024 * 1024)
         require(sha256(data).hexdigest() == spec["sha256"], "download checksum mismatch")
-        with path.open("xb") as stream:
-            stream.write(data)
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            pending = Path(temp) / name
+            pending.write_bytes(data)
+            pending.replace(path)
     require(path.is_file() and not path.is_symlink(), "missing download, see DEPLOY.md")
     data = path.read_bytes()
     require(sha256(data).hexdigest() == spec["sha256"], "dependency checksum mismatch")
@@ -130,18 +134,45 @@ def sums(out):
     return "".join(f"{sha256((out / name).read_bytes()).hexdigest()}  {name}\n" for name in (WIN, LINUX))
 
 
+def install_runtime(root, source, folder):
+    """Populate a new installation atomically. Never package the result for redistribution."""
+    runtime = root / "runtime"
+    require(not runtime.exists(), "runtime already exists, extract into an empty directory")
+    folder.mkdir(exist_ok=True)
+    # Only the pinned interpreter and packages belong under runtime/.
+    files = windows({"windows.lock.json": source["windows.lock.json"]}, folder, download=True)
+    with tempfile.TemporaryDirectory(dir=root) as work:
+        for name, data in files.items():
+            if name.startswith("runtime/"):
+                path = Path(work) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open("xb") as stream:
+                    stream.write(data)
+        (Path(work) / "runtime").rename(runtime)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--deps", type=Path, required=True, help="dedicated dependency cache")
-    parser.add_argument("--out", type=Path, required=True, help="new output directory")
+    task = parser.add_mutually_exclusive_group(required=True)
+    task.add_argument("--out", type=Path, help="new output directory for the two source packages")
+    task.add_argument("--install-runtime", action="store_true", help="prepare this Windows installation")
+    parser.add_argument("--deps", type=Path, help="include runtime for private local testing ONLY")
     parser.add_argument("--download", action="store_true", help="download missing pinned dependencies")
     args = parser.parse_args()
-    out, deps = args.out.resolve(), args.deps.resolve()
-    require(not out.is_relative_to(ROOT) and not deps.is_relative_to(ROOT), "use separate directories")
-    require(not out.exists(), "output must be new")
     source = sources(ROOT)
-    deps.mkdir(mode=0o700, parents=True, exist_ok=True)
-    win = windows(source, deps, args.download)
+    if args.install_runtime:
+        install_runtime(ROOT, source, ROOT / "dependencies")
+        return
+    out = args.out.resolve()
+    require(not out.is_relative_to(ROOT) and not out.exists(), "use a new separate output directory")
+    win = source
+    if args.deps:
+        deps = args.deps.resolve()
+        require(not deps.is_relative_to(ROOT), "use a separate dependency folder")
+        deps.mkdir(mode=0o700, parents=True, exist_ok=True)
+        win = windows(source, deps, args.download)
+    elif args.download:
+        parser.error("--download requires --deps")
     out.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as work:
         result = Path(work) / "verified"
@@ -151,7 +182,7 @@ def main():
         verify_archives(result, source, win)
         (result / "SHA256SUMS.txt").write_bytes(sums(result).encode("ascii"))
         result.rename(out)
-    print("Local previews verified. Do not publish without a distribution review.")
+    print("Local test build only. Do not redistribute." if args.deps else "Source packages verified.")
 
 
 if __name__ == "__main__":
