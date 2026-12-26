@@ -2847,10 +2847,13 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       goal=null;
       $("storyHint").textContent=fieldHelp();
     }
+    // Keep assisted routes at their original speed. Ground clicks and
+    // continuous steering use the same gait as direct keyboard/pad input.
+    const running=!!goal?.guided || controls.running();
+    const speed=running?runSpeed:90,walkAction=running?"c03":"c02";
     if (goal && (!inRoom() || goal.entry)) {
       const startX=p.x,startZ=p.z;
-      const speed=runSpeed*(goal.guided?Number($("storySpeed").value):1);
-      let step=speed*dt;
+      let step=speed*dt*(goal.guided?Number($("storySpeed").value):1);
       while (goal.points.length && step>0) {
         const q=goal.points[0],length=dist(p,q);
         if (goal.guided && mapKey==="m11_2" && maze.routes.waitForRam(p,q,goal.entry?.ram)) {
@@ -2892,7 +2895,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (mapKey==="m24_3" && t?.portalTitle) {maze.elevation(p.y);refreshTargets();}
         if (t?.portalTitle) return checkField(0,0,0,t.portalIndex);
         if (t) return fieldAction(t,guided);
-      } else if (player.action!=="c03") player.play("c03");
+      } else if (player.action!==walkAction) player.play(walkAction);
       const fixedRoute=goal?.entry || goal?.portalIndex!=null;
       if (!inRoom()) return checkField(dt,fixedRoute?0:p.x-startX,fixedRoute?0:p.z-startZ);
       return;
@@ -2908,7 +2911,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (script && objective && inReach(objective)) return trigger(script);
       }
     }
-    const len=Math.hypot(dx,dz),running=controls.running(),step=Math.min(dt*(running?runSpeed:90),goal ? len : Infinity);
+    const len=Math.hypot(dx,dz),step=Math.min(dt*speed,goal ? len : Infinity);
     const previousLayer=layer;
     const moved=len>0 && travel(layer,p,step*dx/len,step*dz/len,(x,z)=>world.people.children.some(n=>
       n.visible && !n.userData.hostile && Math.abs(n.position.y-p.y)<30 && Math.hypot(n.position.x-x,n.position.z-z)<22 && dist(p,n.position)>=22),
@@ -2916,7 +2919,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (layer!==previousLayer) refreshTargets();
     if (moved) player.root.rotation.y=Math.atan2(dx,dz);
     else if (goal && len>=3) goal=null;
-    const action=moved ? running?"c03":"c02" : "c01";
+    const action=moved ? walkAction : "c01";
     if (player.action!==action) player.play(action);
     box.dataset.pos=[Math.round(p.x),Math.round(p.z)].join(",");
     if (!inRoom()) return checkField(dt);
@@ -3085,6 +3088,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   window.addEventListener("keydown",e=>{
     if (fighting || rounds.active || !$("fieldPanel").hidden || $("story").hidden || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select,input")) return;
+    if (e.target.id==="storySprint" && ["Space","Enter"].includes(e.code)) return;
     if (e.code==="KeyM" || (e.code==="Escape" && !waitMovie)) {
       if (!e.repeat) $("storyMenu").click();
       return;
@@ -3135,7 +3139,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     const delta=Math.max(0,(now-last)/1000);
     const dt=Math.min(.1,delta);
     last=now;
-    controls.pad.show(free() && !controls.pointing() && !items?.focus && !jumping && !waitMovie && !waitLine && $("fieldPanel").hidden);
+    controls.show(free() && !rounds.active && !feedback.loading && !items?.focus && !jumping &&
+      !waitMovie && !waitLine && $("fieldPanel").hidden);
     if (suspended || hidden || paused || !world || fighting || rounds.active) return;
     if (waitMovie) return;
     scale.frame(now);

@@ -1473,34 +1473,38 @@ export function gameMenu(data,dialog,story) {
     const history=!testing && section && button(nav,"自动存档",()=>jump(group===-1?manualGroup:-1));
     let group,manualGroup=0,indexes,last,autos;
     const rows=node(list,"div","gSaves");
-    // Safari need not synthesize dblclick. Require two short, stationary
-    // taps on the same mounted row and consume the second compatibility click.
+    // A row is a single target, including the portrait, text and thumbnail.
+    // Count the gap between taps, not the duration of the second press.
     let down,lastTap,lastTouch=-Infinity;
     const cancelTap=()=>{down=lastTap=null;};
-    const moved=t=>Math.hypot(t.clientX-down.x,t.clientY-down.y)>12;
-    rows.ontouchstart=e=>{
-      if (e.touches.length!==1) return cancelTap();
-      const row=e.target.closest(".gSaveRow"),t=e.touches[0];
-      if (!row) return cancelTap();
-      down={row,x:t.clientX,y:t.clientY,time:e.timeStamp};
+    const moved=e=>Math.hypot(e.clientX-down.x,e.clientY-down.y)>14;
+    rows.onpointerdown=e=>{
+      const row=e.target.closest(".gSaveRow");
+      if (e.pointerType!=="touch" || !e.isPrimary || !row || down) return cancelTap();
+      down={row,id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp};
     };
-    rows.ontouchcancel=cancelTap;
-    rows.ontouchmove=e=>{
-      if (down && (e.touches.length!==1 || moved(e.touches[0]))) cancelTap();
+    rows.onpointercancel=cancelTap;
+    rows.onpointermove=e=>{
+      if (down?.id===e.pointerId && moved(e)) cancelTap();
     };
-    rows.addEventListener("touchend",e=>{
+    rows.onpointerup=e=>{
+      if (e.pointerType!=="touch") return;
       lastTouch=e.timeStamp;
-      if (!down || e.touches.length || moved(e.changedTouches[0]) || e.timeStamp-down.time>350)
+      if (down?.id!==e.pointerId || moved(e) || e.timeStamp-down.time>450)
         return cancelTap();
       const tap=down;
       down=null;
-      if (lastTap?.row===tap.row && e.timeStamp-lastTap.time<=400 &&
-          Math.hypot(tap.x-lastTap.x,tap.y-lastTap.y)<=32) {
-        e.preventDefault();
+      if (lastTap?.row===tap.row && tap.time-lastTap.time<=550) {
         lastTap=null;
         requestSlot(slotIndex(tap.row.dataset.index));
-      } else lastTap={...tap,time:e.timeStamp};
-    },{passive:false});
+      } else {
+        lastTap={row:tap.row,time:e.timeStamp};
+        tap.row.click();
+      }
+    };
+    // We handled the tap above. Never send a compatibility click to the
+    // confirmation dialog that just appeared under the finger.
+    rows.addEventListener("touchend",e=>e.preventDefault(),{passive:false});
     function highlight() {
       for (const row of rows.children) row.setAttribute("aria-pressed",String(slotIndex(row.dataset.index)===selected));
     }

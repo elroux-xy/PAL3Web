@@ -10,6 +10,12 @@
 #theater{position:relative;flex:1;min-height:0;background:#0b1517;color:#fff9dd;isolation:isolate;overflow:hidden}
 #storyCanvas,#movie,#curtain,#storyIntro{position:absolute;inset:0;width:100%;height:100%}
 #storyCanvas{outline:none;touch-action:none}
+#storySprint{position:absolute;right:16px;bottom:60px;z-index:2;min-width:76px;min-height:44px;
+  border:1px solid #fffb;border-radius:22px;touch-action:manipulation;user-select:none;
+  color:white;background:#143832dc;box-shadow:0 2px 6px #001a}
+#storySprint[aria-pressed=true]{background:var(--jade);color:#ffeaac;border-color:#ffeaac}
+.expanded #storySprint{margin:0 var(--safe-right) var(--hud-bottom) 0}
+.barsFolded #storySprint{bottom:12px}
 #story,#story *{cursor:var(--sword,auto)}
 #story #storyCanvas[data-cursor="check"]{cursor:var(--check,pointer)}
 #story #storyCanvas[data-cursor="talk"]{cursor:var(--talk,pointer)}
