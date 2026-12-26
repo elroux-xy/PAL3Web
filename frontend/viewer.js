@@ -536,7 +536,7 @@ export async function createViewer(api,showTexture,control) {
         pending.actor=key(folder(item));
         const wardrobe=new Map();
         const idle=actionCode(item)==="c01" && pending.body.length===1 ? ()=>{
-          if(model!==pending || !hdModels) return;
+          if(token!==serial || model!==pending || !hdModels) return;
           display(tick);
           model.refreshInfo();
           render();
