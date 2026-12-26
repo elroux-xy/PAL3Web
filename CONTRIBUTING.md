@@ -21,7 +21,7 @@ export PAL3_DIR=/games/PAL3
 .venv/bin/python -B -X utf8 server.py --open
 ```
 
-Windows PowerShell 使用开发用 Python 和 [requirements.txt](requirements.txt)，便携版的嵌入式运行时只用于运行预览包。
+Windows PowerShell 使用开发用 Python 和 [requirements.txt](requirements.txt)，便携版的嵌入式运行时只用于运行部署包。
 
 ```powershell
 py -3.13 -m venv .venv
@@ -34,7 +34,7 @@ $env:PAL3_DIR = 'D:\Games\PAL3'
 
 未配置游戏数据时只运行不依赖本传的测试，其余跳过。没有游戏数据时可省去设置路径和后续步骤。配置后再次运行，确认资源测试未跳过。使用独立浏览器配置验证改动，避免覆盖日常进度。服务默认监听本机 8313，可通过 `PAL3_PORT` 更换端口。按 Ctrl+C 停止。默认缓存在源码目录的 `.cache`。
 
-按[构建说明](DEPLOY.md)可从经过校验的源码重建两个预览包。`SOURCES.sha256` 记录特定版本的输入。开发时改过文件会使校验失败，这是预期行为。请在未改动的发行源码中复现打包，不要删除校验。维护者在审查改动后更新清单。
+按[构建说明](DEPLOY.md)可从经过校验的源码重建两个部署包。`SOURCES.sha256` 记录特定版本的输入。开发时改过文件会使校验失败，这是预期行为。请在未改动的发行源码中复现打包，不要删除校验。维护者在审查改动后更新清单。
 
 ## 提交修改
 

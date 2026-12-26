@@ -70,7 +70,9 @@ def install_encoder():
     source = lock["wheels"][name]
     target = STATE / ("ffmpeg-" + binary["sha256"][:16] + ".exe")
     if not target.is_file() or checksum(target) != binary["sha256"]:
-        wheel = STATE / name
+        wheel = ROOT / "dependencies" / name
+        if not wheel.is_file():
+            wheel = STATE / name
         with tempfile.TemporaryDirectory(dir=STATE) as temp:
             if not wheel.is_file():
                 print("正在从 PyPI 获取本机转码器，离线可预先放置", wheel, flush=True)

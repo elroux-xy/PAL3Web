@@ -11,6 +11,7 @@ resourcepacks/
 *.[aA][rR][cC]
 *.[cC][pP][kK]
 runtime/
+dependencies/
 *.whl
 *.tar.gz
 *.zip

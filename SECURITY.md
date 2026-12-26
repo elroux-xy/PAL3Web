@@ -2,7 +2,7 @@
 
 ## 发现漏洞
 
-请针对最新预览源码复核，注明版本。当前没有稳定发行版或旧版本安全维护承诺。无需在真实他人系统上重现问题。
+请针对最新公开版本复核，注明版本。旧版本没有长期安全维护承诺。无需在真实他人系统上重现问题。
 
 1. 在项目仓库选择 **Security → Advisories → Report a vulnerability**，按 [GitHub 私密报告指南](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability) 提交。不要用公开 Issue 或 PR 披露漏洞。
 2. 写明受影响版本、平台、默认配置是否受影响、最小重现步骤、影响与可能的缓解办法。用合成样例，移除账号、网络地址、路径、密钥、真实存档和游戏资源。
@@ -16,3 +16,7 @@
 - 默认仅本机访问。程序没有用户认证。启用局域网后，能连到服务的人可能读取游戏资源或消耗转码、带宽和磁盘资源。Host 校验无法替代访问控制。普通 HTTP 无传输加密。
 - 请勿直接暴露到公网、在公共网络共享或转发端口。仅在确有需要时按[部署指南](DEPLOY.md)设置可信局域网，限制可访问设备。用完后恢复本机模式。
 - 配置、缓存、日志、存档及运行目录仅在本地保留。不要公开分享装好数据的运行环境、镜像或浏览器配置。
+
+## 已知依赖公告
+
+v0.1.0 锁定的 Pillow 13.0.0 受 GHSA-rr9w-vmjp-9cg9 影响。公告涉及 ImageMath 整数除法和取模导致的进程异常。发行时上游尚未列出修复版。本项目的图像处理未直接调用 ImageMath。请只使用可信的本传数据，勿将服务开放到公网。后续版本会复核上游更新。
