@@ -164,7 +164,7 @@ class Delivery:
         headers = Headers(scope=scope)
         # Range and encoded media must retain their original byte offsets.
         text = path in ("/", "/index.html") or (path.startswith("/api/") and
-            not path.startswith(("/api/audio/", "/api/texture/", "/api/story/movie/",
+            not path.startswith(("/api/audio/", "/api/texture/", "/api/hd-file/", "/api/story/movie/",
                                  "/api/story/sound/", "/api/combat/summon/"))
             and not path.endswith(".webp"))
         app = self.gzip if text and accepts_gzip(headers) and "range" not in headers else self.app

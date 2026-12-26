@@ -1,6 +1,7 @@
 import {mediaRetry} from "./network.js";
 import {cacheShell} from "./shell-cache.js";
 import {watchUpdates} from "./updates.js";
+import {configure,replacement} from "./resource-profile.js";
 
 // A document pins its snapshot until reload, including all lazy imports.
 const prefix = document.querySelector('meta[name="pal3-resources"]')?.content ?? "";
@@ -8,7 +9,7 @@ export const apiRoot = prefix + "/api/";
 let versions = {};
 
 export function assetURL(path) {
-  return originalURL(path);
+  return originalURL(replacement(path)??path);
 }
 
 export function originalURL(path) {
@@ -48,6 +49,17 @@ if (/^\/r\/[a-f0-9]{24}$/.test(prefix)) {
     if (r.ok) versions = await r.json();
   } catch { /* The document's snapshot URLs still work without the manifest. */ }
   watchUpdates(prefix.slice(3));
+}
+
+// A failed optional catalog never blocks the retail CPK routes.
+try {
+  const response=await fetch(originalURL("hd-catalog"),{signal:AbortSignal.timeout?.(8000)});
+  if(response.ok) configure(await response.json());
+} catch {}
+
+export function characterURL(role,part="") {
+  const route=replacement("character/"+role);
+  return route && originalURL(route+part);
 }
 
 const videoMode = new URLSearchParams(location.search).get("video");

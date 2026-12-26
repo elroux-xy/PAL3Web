@@ -126,6 +126,7 @@
   </section>
   <section class="panel" id="packs" hidden>
     <div class="heading"><h2>资源浏览</h2><span id="packCount"></span>
+      <button id="resourceSettings" data-icon="cube">高清资源包</button>
       <button id="packSettings">场景插件</button>
       <button id="gallery" aria-pressed="false" data-icon="image">贴图模式</button>
     </div>
@@ -149,7 +150,7 @@
         <option value="free">自由视角</option><option value="point">点击移动</option>
       </select>
       <select id="storyModels" aria-label="剧情角色模型" title="切换五位主角的模型，包括红葵和蓝葵" disabled>
-        <option value="original">原版模型</option>
+        <option value="original">原版模型</option><option value="hd">高精度模型</option>
       </select>
       <select id="storyWater" aria-label="水面效果" title="自动模式会根据设备和帧率调整倒影">
         <option value="auto">水面 · 自动</option><option value="original">原版水面</option>
@@ -352,6 +353,26 @@
   <section id="editor" aria-label="存档修改" hidden></section>
   <section id="simulator" hidden>正在读取战斗数据…</section>
 </main>
+<dialog id="resourcePacks" aria-labelledby="resourceHeading">
+  <div class="rpHead">
+    <h2 id="resourceHeading">高清资源包</h2>
+    <button type="button" data-icon="close" data-close aria-label="关闭"></button>
+  </div>
+  <div class="rpBody">
+    <div class="rpPresets">
+      <button data-preset="device"></button>
+      <button data-preset="all">全部启用</button>
+      <button data-preset="original">恢复原版</button>
+    </div>
+    <label class="rpQuality"><input type="checkbox" data-quality-master> 使用高精度角色模型</label>
+    <p>可按角色启用本地模型。未安装或未启用的角色使用原版。</p>
+    <div data-list></div>
+  </div>
+  <div class="rpFooter">
+    <p role="status">设置只保存在当前浏览器。刷新会结束当前游戏，请先存档。</p>
+    <button data-save>保存设置</button><button data-refresh hidden>刷新并应用</button>
+  </div>
+</dialog>
 <dialog id="scenePacks" aria-labelledby="scenePackTitle">
   <form method="dialog"><button title="关闭" data-icon="close"></button></form>
   <h2 id="scenePackTitle">场景插件</h2>

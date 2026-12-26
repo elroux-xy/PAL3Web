@@ -3,6 +3,7 @@ import {watchRenderer} from "./activity.js";
 import {assetURL} from "./resources.js";
 import * as THREE from "three";
 import {hdModels} from "./model-quality.js";
+import {actorShadows} from "./hd-light.js";
 import {actorFactory} from "./story-actors.js";
 import {build} from "./scene-render.js";
 
@@ -102,6 +103,7 @@ export async function campScene(ui,{pack,camp},party,direction) {
       actor.sample(dt);
     }
     flame.material.map=fire[Math.floor(elapsed*10)%fire.length];
+    if(hdModels) actorShadows(renderer,scene,camera);
     renderer.render(scene,camera);
   };
 }

@@ -10,6 +10,7 @@ import {contactShadow} from "./contact-shadow.js";
 import * as THREE from "three";
 import {build} from "./scene-render.js";
 import {hdModels} from "./model-quality.js";
+import {outfit} from "./hd-models.js";
 import {makeGroup} from "./viewer.js";
 import {teleportMotion} from "./motion.js";
 import {attachSword,bladeTrail,socketMotion} from "./sword.js";
@@ -84,6 +85,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const codes=a.ally?{idle:"z04",run:"z03",attack:weapon?.attack||"z01",hurt:"z05",guardHurt:"z142",charge:"z061",guard:"z141",dead:"z18",win:"z20",flee:"z19"}:
       {idle:"z1",run:"z3",attack:"g",hurt:"b"};
     const actions=catalog.actions[a.model],poses=new Map();
+    const wardrobe=new Map();
     const home=new THREE.Vector3(a.x,0,a.z);
     const pos=new THREE.Vector3(),foot=new THREE.Vector3();
     root.position.copy(home);
@@ -118,6 +120,8 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       ]);
       if (stopped) return;
       const model=makeGroup(data,maps);
+      if(a.ally) model.details=model.body.map((mesh,i)=>
+        outfit(mesh,model.clip,i,a.model,data.materials[data.groups[i].material]?.name,wardrobe));
       model.halfDepth=data.halfDepth || (model.clip.max[2]-model.clip.min[2])/127;
       model.events=data.events;
       model.durationTicks=data.durationTicks;

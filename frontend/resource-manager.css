@@ -1,3 +1,35 @@
 #packs .heading{flex-wrap:wrap}
 #packs .heading button{white-space:nowrap}
-#packSettings{color:var(--jade);font-size:14px;gap:5px;padding:6px 0}
+#resourceSettings,#packSettings{color:var(--jade);font-size:14px;gap:5px;padding:6px 0}
+#resourceSettings svg{width:18px}
+#resourcePacks{width:min(610px,95vw);padding:0;max-height:92dvh;overflow:hidden}
+#resourcePacks[open]{display:flex;flex-direction:column}
+.rpHead,.rpName,.rpFooter,.rpRoles>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rpHead,.rpFooter{padding:16px 22px}
+.rpHead{border-bottom:1px solid var(--line)}
+.rpHead h2{font:600 21px var(--serif);margin:0}
+.rpBody{overflow:auto;overscroll-behavior:contain;padding:18px 22px}
+.rpPresets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.rpPresets button,.rpFooter button{padding:7px 13px;border-radius:9px;color:var(--jade);background:#e6efe8;font-size:14px}
+.rpPresets button:hover,.rpFooter button:hover{background:#d4e9de}
+#resourcePacks label{display:flex;align-items:center;gap:7px;cursor:pointer}
+#resourcePacks input{accent-color:var(--jade);width:16px;height:16px;margin:0}
+#resourcePacks p,.rpName small{margin:5px 0;color:var(--muted);font-size:13px}
+.rpQuality,.rpName label{font-weight:600}
+.rpCard{margin-top:13px;padding:14px 16px;background:#f6f8f1;border:1px solid #dce6da;border-radius:12px;overflow-wrap:anywhere}
+.rpRoles{display:grid;gap:6px 26px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+.rpRoles>div{border-top:1px solid #dfe8dc;padding:8px 0 4px}
+.rpRoles a{color:var(--jade);font-size:13px;text-decoration:none}
+.rpFooter{border-top:1px solid var(--line);justify-content:flex-end}
+.rpFooter p{flex:auto}
+.rpFooter button[data-save]{background:var(--jade);color:white}
+@media(max-width:480px){
+ .rpBody,.rpHead,.rpFooter{padding:12px}
+ .rpRoles{gap:4px 12px;font-size:14px}
+ .rpRoles a{font-size:12px}
+ .rpCard{padding:10px}
+ .rpPresets button{padding:7px 9px}
+}
+@media(max-height:470px){
+ .rpHead,.rpFooter{padding:5px 14px}
+}

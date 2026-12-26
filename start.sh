@@ -37,6 +37,9 @@ case "$action" in
   stop) compose down; exit ;;
   build) compose build web; exit ;;
 esac
+# The optional model directory stays outside the image and game data.
+[[ ! -L resourcepacks ]] || fail '请将 resourcepacks 放在程序目录中，不能使用符号链接。'
+mkdir -p -- resourcepacks
 live=$(compose ps --status running -q web)
 if [[ -n "$live" ]]; then
   case "$action" in

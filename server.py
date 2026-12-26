@@ -22,7 +22,7 @@ from lzokay import LzokayError
 from mutagen import MutagenError
 from mutagen.mp3 import MP3
 
-from pal3.assets import asset_cache, cpk, mv3, pol, resource_versions, textures
+from pal3.assets import asset_cache, cpk, mv3, pol, resource_packs, resource_versions, textures
 from pal3.game import campaign, combat, equipment, game_data, opening, spell_effects, title_games
 from pal3.world import maze, scene_effects, scene_scripts, scenes
 
@@ -57,13 +57,16 @@ def snapshot():
         sounds.setdefault("snd/wc20.wav", sounds["snd/wc020.wav"])
     titles = json.loads((ROOT / "titles.json").read_text(encoding="utf8"))
     versions = resource_versions.manifest(ROOT, GAME, packs, sounds)
+    catalog, files, tags = resource_packs.scan(ROOT / "resourcepacks")
+    versions.update(tags)
     cache = asset_cache.Derivatives(DATA / ".cache" / "derived", versions)
-    return packs, sounds, titles, cache
+    return packs, sounds, titles, cache, catalog, files
 
 
 def install(state):
     global PACKS, SOUND_FILES, TITLES, CACHE, MUSIC, BASE
-    PACKS, SOUND_FILES, TITLES, CACHE = state
+    global HD_CATALOG, HD_FILES
+    PACKS, SOUND_FILES, TITLES, CACHE, HD_CATALOG, HD_FILES = state
     paths = {p.relative_to(GAME).as_posix().lower(): i for i, p in enumerate(PACKS)}
     MUSIC = paths.get("music/music.cpk")
     BASE = paths.get("basedata/basedata.cpk")
@@ -72,7 +75,7 @@ def install(state):
 def refresh():
     # Called on navigation and version checks, never on individual texture loads.
     state = snapshot()
-    if state[3].version == CACHE.version and state[:2] == (PACKS, SOUND_FILES):
+    if state[3].version == CACHE.version and state[:2] == (PACKS, SOUND_FILES) and state[5] == HD_FILES:
         return None
 
     changed_movies = [name for name in title_games.MOVIES
@@ -135,6 +138,32 @@ def app_revision():
 @app.get("/api/manifest")
 def manifest():
     return CACHE.versions
+
+
+@app.get("/api/hd-catalog")
+def hd_catalog():
+    return HD_CATALOG
+
+
+@app.get("/api/hd-file/{path:path}")
+def hd_file(path: str):
+    entry = HD_FILES.get("hd-file/"+path)
+    if entry:
+        try:
+            if (entry.path.resolve().is_relative_to((ROOT/"resourcepacks").resolve())
+                    and resource_versions.stamp(entry.path) == entry.stamp):
+                if entry.span:
+                    offset, length = entry.span
+                    with entry.path.open("rb") as stream:
+                        stream.seek(offset)
+                        payload = stream.read(length)
+                    if len(payload) == length:
+                        return Response(payload,media_type=entry.mime)
+                else:
+                    return FileResponse(entry.path,media_type=entry.mime)
+        except OSError:
+            pass
+    raise HTTPException(404, "该高清资源不可用")
 
 
 @app.get("/healthz")

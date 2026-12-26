@@ -3,6 +3,7 @@ import {renderScale} from "./render-scale.js";
 import {assetURL} from "./resources.js";
 import {cameraPose} from "./combat-director.js";
 import {hdModels} from "./model-quality.js";
+import {actorShadows} from "./hd-light.js";
 import * as THREE from "three";
 import {allyRoll,lineupAlpha} from "./combat-rules.js";
 
@@ -243,6 +244,7 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
   return {resize,update,preview,finish,changeFormation,announce,
     render(now){
       if (!trail) scale.frame(now);
+      if(hdModels) actorShadows(renderer,scene,camera);
       renderer.render(scene,camera);
       trail?.composite(renderer,now-start);
     },

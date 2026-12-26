@@ -30,6 +30,7 @@ import {mazeExplorer} from "./maze-explorer.js";
 import {resetArrival} from "./maze.js";
 import {storySounds} from "./story-sound.js";
 import {hdModels,modelSelector} from "./model-quality.js";
+import {actorShadows} from "./hd-light.js";
 import {loadHero} from "./hero.js";
 import {exploration,tilePoint} from "./exploration.js";
 
@@ -343,6 +344,7 @@ export async function explore(api,getTheater,music) {
       if (hero?.root.visible) world.shadeActor(hero);
       world.prepareFrame(renderer,camera);
       showHull(world,sailing?.pilot,camera);
+      if (hdModels) actorShadows(renderer,world.scene,camera);
       if (items) items.draw(renderer,camera,hero?.root);
       else renderer.render(world.scene,camera);
     } finally {
