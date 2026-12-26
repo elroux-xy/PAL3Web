@@ -1,0 +1,17 @@
+**
+!linux.lock
+!requirements.txt
+!server.py
+!prepare_movies.py
+!deployment.py
+!titles.json
+!pal3/**/*.py
+!frontend/**/*.js
+!frontend/*.css
+!frontend/mark.svg
+!frontend/index.html
+!frontend/app.webmanifest
+!frontend/icon-180.png
+!frontend/icon-192.png
+!frontend/icon-512.png
+!frontend/vendor/three/LICENSE

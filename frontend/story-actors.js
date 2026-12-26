@@ -1,0 +1,329 @@
+import {storyModels} from "./game-state.js";
+import {requiredTexture} from "./network.js";
+import {assetURL} from "./resources.js";
+import * as THREE from "three";
+import {swordMesh,socketMotion} from "./sword.js";
+import {createClip} from "./motion.js";
+import {ground,terrain,TILE} from "./navigation.js";
+import {tilePoint} from "./exploration.js";
+
+// PAL3 ActorConstants. Some unarmed actions (hurt, faint, use item, flee)
+// have animated hand tags too. Only the armed actions use the equipped POL.
+const armed=new Set(["z01","z02","z03","z04","z061","z06","z09","z10","z13","z14","z141","z142","z15","z17","z20"]);
+const owners=new Map([["101",0],["104",1],["105",2],["106",2],["107",3],["102",4]]);
+
+function weaponLibrary(api,loader) {
+  const cache=new Map();
+  return (item,name)=>{
+    if (!item?.model || item.kind!==11) return null;
+    const code=item.model.toUpperCase();
+    const key=code.startsWith("JT")?code:code+item.image;
+    const path=key+(name==="z02" && item.weaponType===7?"?z02=true":"");
+    if (!cache.has(path)) {
+      const entry={};
+      entry.pending=api("swords/"+path).then(async info=>{
+        const map=await requiredTexture(loader,assetURL("texture/"+info.pack+"/"+info.map.id));
+        map.colorSpace=THREE.SRGBColorSpace;
+        entry.mesh=swordMesh(info,map);
+      }).catch(error=>{
+        // A missing optional prop must not interrupt a parallel dialogue.
+        cache.delete(path);
+        console.warn("剧情武器加载失败",key,error);
+      }).finally(()=>entry.pending=null);
+      cache.set(path,entry);
+    }
+    return cache.get(path);
+  };
+}
+
+// Action files can replace the entire mesh, including props and another
+// character. Only the immutable samples and textures are shared by actors.
+export async function actorFactory(api,data,equipped) {
+  const actions=new Map(),textures=new Map();
+  const loader=new THREE.TextureLoader();
+  const weapon=weaponLibrary(api,loader);
+  for (const id of Object.values(data.skins))
+    textures.set(id,requiredTexture(loader,assetURL("texture/"+data.pack+"/"+id)));
+  const jobs=Object.entries(data.actions).flatMap(([role,list])=>Object.entries(list).map(([name,id])=>async()=>{
+    const model=await api("model/"+data.pack+"/"+id+"?animation=true");
+    for (const m of model.materials) {
+      // Q09's 274/37.mv3 includes a part with an empty texture slot.
+      if (m.id==null || textures.has(m.id)) continue;
+      textures.set(m.id,requiredTexture(loader,assetURL("texture/"+data.pack+"/"+m.id)));
+    }
+    const hands=equipped && owners.has(role) && armed.has(name) ?
+      [model.sockets?.tag_weapon1,model.sockets?.tag_weapon2].filter(keys=>keys?.length).map(socketMotion) : [];
+    actions.set(role+name,{model,clip:createClip(model),hands});
+  }));
+  for (let i=0;i<jobs.length;i+=5) await Promise.all(jobs.slice(i,i+5).map(job=>job()));
+  await Promise.all(Array.from(textures,async ([id,promise])=>{
+    const tex=await promise;
+    tex.colorSpace=THREE.SRGBColorSpace;
+    textures.set(id,tex);
+  }));
+  function actor(role) {
+    const shade=data.shade??new THREE.Color();
+    const idle=actions.has(role+"c01")?"c01":actions.has(role+"z0")?"z0":"z1";
+    const walk=actions.has(role+"z4")?"z4":"z3";
+    const root=new THREE.Group(),poses=new Map();
+    let active,elapsed=0,loop=-1,hd=false;
+    const obj={root,role,shade,auto:true,
+      prepareWeapon(name){
+        if (actions.get(role+name)?.hands.length)
+          return weapon(equipped(owners.get(role)),name)?.pending;
+      },
+      weldMap(index){return active.clip.weldMap(index);},
+      // Whole MV3 action bounds, in the same units as the story actor.
+      motionBounds(){
+        const {min,max}=active.clip;
+        return new THREE.Box3(...[min,max].map(p=>new THREE.Vector3(...p).divideScalar(63.5)));
+      }
+    };
+    // A single holder per actor, independent of cached body poses and HD
+    // variants. A late network response only fills the library, never the scene.
+    let holder,currentItem,blade;
+    function disarm() {
+      if (holder) {
+        holder.removeFromParent();
+        for (const mesh of holder.children) mesh.material.dispose();
+        holder=null;
+      }
+      currentItem=blade=null;
+    }
+    function sampleHands(t) {
+      const item=equipped(owners.get(role));
+      if (currentItem!==item) {
+        disarm();
+        currentItem=item;
+        blade=weapon(item,obj.action);
+      }
+      if (!blade?.mesh) return;
+      if (!holder) {
+        holder=new THREE.Group();
+        holder.scale.setScalar(1/63.5);
+        for (let i=0;i<active.hands.length;i++) {
+          const mesh=blade.mesh.clone();
+          mesh.material=blade.mesh.material.clone();
+          mesh.material.color=shade;
+          holder.add(mesh);
+        }
+        root.add(holder);
+      }
+      active.hands.forEach((hand,i)=>hand.apply(holder.children[i],t));
+    }
+    let skin=null;
+    function changeSkin(name) {
+      obj.skinName=name;
+      skin=name==="109"?null:textures.get(data.skins[name]);
+      mount(obj.action);
+      sample(0);
+    }
+    function sample(dt) {
+      const {clip,parts}=active;
+      elapsed+=dt;
+      const end=loop===-2 ? 1 : loop;
+      const finished=end>0 && elapsed>=end*obj.duration;
+      if (finished && obj.auto && loop>0) return play(idle);
+      const t=finished ? clip.duration-1 : (elapsed*clip.hz)%clip.duration;
+      if (active.hands.length) sampleHands(t);
+      if (obj.weapon && active.socket) {
+        active.socket.apply(obj.weapon,t);
+        obj.weapon.position.divideScalar(63.5);
+      }
+      parts.forEach(({sample,update},i)=>{
+        clip.sample(i,t,sample);
+        update();
+      });
+    }
+    function mount(name) {
+      const key=role+":"+(skin?.uuid??"")+(hd?hd+":":"")+name;
+      if (!poses.has(key)) {
+        const {model,clip,hands}=actions.get(role+name);
+        const group=new THREE.Group();
+        const parts=model.groups.map((part,i)=>{
+          const map=skin??textures.get(model.materials[part.material].id)??null;
+          const geometry=new THREE.BufferGeometry();
+          geometry.setAttribute("position",new THREE.Float32BufferAttribute(part.xyz,3).setUsage(THREE.DynamicDrawUsage));
+          geometry.setAttribute("uv",new THREE.Float32BufferAttribute(part.uv,2));
+          geometry.setIndex(part.indices);
+          const material=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,alphaTest:.45});
+          material.color=shade;
+          material.name=model.materials[part.material].name;
+          const mesh=new THREE.Mesh(geometry,material);
+          mesh.scale.setScalar(1/63.5);
+          mesh.frustumCulled=false;
+          group.add(mesh);
+          const attr=geometry.attributes.position;
+          return {sample:attr.array,update(){
+            attr.needsUpdate=true;
+          }};
+        });
+        const frames=obj.weapon && model.sockets?.tag_weapon1;
+        poses.set(key,{group,clip,parts,hands,socket:frames?.length?socketMotion(frames):null});
+      }
+      disarm();
+      if (active) root.remove(active.group);
+      active=poses.get(key);
+      root.add(active.group);
+      obj.action=name;
+      obj.duration=active.clip.duration/active.clip.hz;
+    }
+    function setHD(value) {
+      if (hd===value) return;
+      hd=value;
+      mount(obj.action);
+      sample(0);
+    }
+    function play(name,count=-1) {
+      if (idle!=="c01") name=({c01:idle,c02:walk,c03:walk})[name]??name;
+      mount(actions.has(role+name)?name:idle);
+      elapsed=0;loop=count;
+      sample(0);
+      return obj.duration*Math.max(1,count);
+    }
+    // SCE 42 changes the model in the same actor slot, preserving the
+    // current transform, visibility, lighting and camera/FX references.
+    if (role==="105" && actions.has("106c01")) obj.setLongkuiMode=mode=>{
+      const next=mode?"106":"105";
+      if (role===next) return;
+      role=obj.role=next;
+      play(idle);
+    };
+    Object.assign(obj,{play,sample,setHD,changeSkin});
+    play("c01");
+    return obj;
+  }
+  return actor;
+}
+
+export async function cast(api,data,equipped) {
+  const actor=await actorFactory(api,data,equipped);
+  const team=new Map(Array.from(storyModels,([id,model])=>[id,actor(model)]));
+  for (const [id,a] of team) a.root.userData.storyActor=id;
+  team.make=actor;
+  return team;
+}
+
+// Find a walkable route on the SCN actor's NAV layer, including diagonal steps.
+// Explicit off-screen movement is allowed to leave the last tile.
+export function route(layer,start,x,z,direct=false) {
+  const last=tilePoint(layer,[x,z]);
+  const endHeight=ground(layer,last.x,last.z);
+  last.y=endHeight ?? start.y;
+  // ActorMoveTo (214) uses a single waypoint, unlike ActorPathTo (20).
+  if (direct || endHeight===null) return [last];
+  const {w,h,heights}=layer;
+  const index=(p)=>Math.floor((p.x-layer.x)/TILE)+w*Math.floor((p.z-layer.z)/TILE);
+  const first=index(start),goal=index(last);
+  if (first===goal || first<0 || first>=w*h) return [last];
+  // A breadth-first search may select any equally short diagonal detour,
+  // including a long excursion through the bamboo in Q01/1005.
+  const steps=Math.ceil(Math.hypot(last.x-start.x,last.z-start.z)/(TILE/2));
+  let height=start.y;
+  for (let i=1;i<=steps;i++) {
+    const p=start.clone().lerp(last,i/steps);
+    const y=ground(layer,p.x,p.z);
+    if (y===null || Math.abs(y-height)>(layer.step??26)) break;
+    if (i===steps) return [last];
+    height=y;
+  }
+  const previous=new Int32Array(w*h).fill(-1), queue=[first];
+  previous[first]=first;
+  for (let i=0;i<queue.length && previous[goal]<0;i++) {
+    const j=queue[i],u=j%w,v=Math.floor(j/w);
+    for (let a=-1;a<=1;a++) for (let b=-1;b<=1;b++) {
+      const k=j+a+b*w;
+      if (u+a<0 || u+a>=w || v+b<0 || v+b>=h || previous[k]!==-1 ||
+          heights[k]===-99999 || Math.abs(heights[j]-heights[k])>(layer.step??26)) continue;
+      if (a && b && (heights[j+a]===-99999 || heights[j+b*w]===-99999)) continue;
+      queue.push(k);
+      previous[k]=j;
+    }
+  }
+  if (previous[goal]===-1) return [last];
+  const result=[];
+  for (let k=goal;k!==first;k=previous[k]) {
+    const point=tilePoint(layer,[k%w,Math.floor(k/w)]);
+    point.y=terrain(layer,point.x,point.z);
+    result.unshift(point);
+  }
+  return result;
+}
+
+// SCE 22/28 can prepare a main actor before replacing a stand-in. A hidden
+// NPC does not run an animation or hold a script waiter.
+export function actorEffects(jobs,restoring) {
+  const poses=new Map(),fades=new Map();
+  function activate(a,visible) {
+    a.root.visible=visible;
+    if(visible && poses.has(a.root)) {
+      a.play(...poses.get(a.root));
+      poses.delete(a.root);
+    }
+  }
+  function fadeActor(a,enter) {
+    const {root}=a;
+    fades.get(root)?.();
+    if(enter) activate(a,true);
+    const materials=new Map();
+    let job;
+    return new Promise(resolve=>{
+      function finish() {
+        jobs.delete(job);
+        fades.delete(root);
+        for(const [mesh,{original,copy}] of materials) {
+          if(mesh.material===copy) mesh.material=original;
+          copy.dispose();
+        }
+        resolve();
+      }
+      function update(t) {
+        const value=.5+(enter?-.5:.5)*Math.cos(Math.PI*t);
+        root.traverse(mesh=>{
+          if(!mesh.isMesh || Array.isArray(mesh.material)) return;
+          if(!materials.has(mesh)) {
+            const original=mesh.material,copy=original.clone();
+            copy.transparent=true;
+            copy.depthWrite=false;
+            if(copy.isShaderMaterial) {
+              copy.uniforms={...original.uniforms,actorOpacity:{value:1}};
+              copy.fragmentShader="uniform float actorOpacity;\n"+original.fragmentShader.replace(/}\s*$/,"gl_FragColor.a*=actorOpacity; }");
+            }
+            mesh.material=copy;
+            materials.set(mesh,{original,copy});
+          }
+          const {copy,original}=materials.get(mesh);
+          if(copy.isShaderMaterial) copy.uniforms.actorOpacity.value=value;
+          else copy.opacity=original.opacity*value;
+        });
+        if(t===1 && !enter) root.visible=false;
+      }
+      job={t:0,duration:5,update,resolve:finish};
+      if(restoring()) {update(1);finish();return;}
+      fades.set(root,finish);
+      jobs.add(job);
+      update(0);
+    });
+  }
+  function perform(a,name,count,tween) {
+    poses.delete(a.root);
+    if(!a.root.visible) {
+      const id=a.root.userData.storyActor;
+      if(id!=null && id!==11 && (count===-1 || count===-2)) poses.set(a.root,[name,count]);
+      return;
+    }
+    if(a.root.patrol) a.root.userData.scripted=true;
+    const duration=a.play(name,count);
+    if(count>0 || count===-2) return tween(duration);
+  }
+  function stand(a) {
+    poses.delete(a.root);
+    if(a.root.patrol) delete a.root.userData.scripted;
+    a.play("c01");
+  }
+  function clearActors() {
+    for(const finish of fades.values()) finish();
+    poses.clear();
+  }
+  return {activate,fadeActor,perform,stand,clearActors};
+}

@@ -1,0 +1,121 @@
+nav{gap:clamp(15px,2.3vw,34px)}
+nav button{white-space:nowrap}
+#world{grid-column:1/-1;min-height:490px}
+.worldBar,.worldHelp,.vistas,.worldHelp label{display:flex;align-items:center;gap:10px}
+.worldBar{padding:11px 18px;border-bottom:1px solid var(--line)}
+.worldBar select,.worldHelp select{flex:none;max-width:24%;height:36px}
+#city{width:172px}
+#district{width:210px;text-overflow:ellipsis}
+.vistas{margin-left:auto;border-radius:10px;background:#edf1ea;padding:3px;gap:2px}
+.worldBar button{border-radius:8px;padding:6px 13px;font-size:14px;white-space:nowrap}
+.worldBar button:hover,.worldBar button[aria-pressed=true]{color:var(--jade);background:#dcece3}
+.vistas button[aria-pressed=true]{color:white;background:var(--jade)}
+#worldFull{padding-inline:6px}
+#worldFull svg{width:21px}
+#layer{position:absolute;right:26px;top:calc(25px + clamp(105px,12vw,144px));background:#102f33cb;color:#fffdf7;z-index:1;font-size:12px;border-radius:12px;padding:4px 10px}
+#worldView{position:relative;flex:1;min-height:0;isolation:isolate;overflow:hidden;background:linear-gradient(#8dbdcc,#e9eee1 62%,#acbbb2)}
+#worldView.night{background:linear-gradient(#141e46,#5e708b 65%,#343d5b)}
+#worldView:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background:linear-gradient(0deg,#0a211fc9,transparent 12%),radial-gradient(ellipse 320px 130px at top left,#0b2423bb,transparent)}
+#worldCanvas{position:absolute;width:100%;height:100%;inset:0;touch-action:none;cursor:grab;outline:none}
+#worldCanvas:active{cursor:grabbing}
+.place,#worldHud{position:absolute;color:#fffef1;pointer-events:none;text-shadow:0 1px 5px #19372d;z-index:1}
+.place{top:18px;left:24px}
+.place span{font:14px Georgia,serif;letter-spacing:2px}
+.place h2{font-size:32px;letter-spacing:3px}
+.place{max-width:calc(100% - 200px)}
+#world.playingHero :is(#mini,#layer){margin-right:64px}
+#world.playingHero .place{max-width:calc(100% - 124px - clamp(105px,12vw,144px))}
+#mini{position:absolute;top:18px;right:20px;width:clamp(105px,12vw,144px);height:auto;cursor:crosshair;border:1px solid #ffffff87;box-shadow:0 2px 14px #061d2444;border-radius:14px;z-index:1;touch-action:none}
+#worldHud{bottom:12px;left:22px;right:22px;display:flex;justify-content:space-between;gap:8px;font:13px/1.5 "Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+#worldMessage:not(:empty){position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fffdf7f5;border-radius:12px;padding:13px 20px;z-index:2;box-shadow:0 8px 30px #163c3224}
+.worldHelp{justify-content:space-between;padding:8px 22px;font-size:13px;color:var(--muted)}
+.worldHelp select{max-width:none;height:30px;padding:0 7px}
+@media(max-width:1000px){
+  .worldBar{gap:4px;padding:9px}
+  .worldBar button{padding:6px 8px}
+  #city,#district{width:19%}
+}
+@media(max-width:760px){
+  nav{gap:clamp(8px,3vw,18px)}
+  nav button{font-size:13px}
+  nav svg{width:14px}
+  #world{height:78dvh;min-height:480px}
+  .worldBar{flex-wrap:wrap;justify-content:space-between}
+  #city,#district{width:49%;max-width:49%;font-size:13px}
+  .vistas{margin-left:0}
+  .worldBar button{font-size:13px;padding:5px 7px}
+  .place{top:10px;left:14px;max-width:calc(100% - 120px)}
+  .place h2{font-size:22px}
+  .place span{font-size:12px}
+  #mini{width:90px;top:12px;right:12px}
+  #layer{top:108px;right:12px}
+  #worldHud{left:12px;right:12px;bottom:6px;flex-direction:column;gap:0;font-size:11px}
+  .worldHelp{font-size:12px;padding:6px 10px}
+  .worldHelp label{white-space:nowrap}
+  #worldMessage{font-size:13px;min-width:190px;text-align:center}
+}
+@media(max-width:385px){nav button svg{display:none}}
+#sprint,#worldJump{position:absolute;z-index:2;right:20px;bottom:46px;border-radius:20px;padding:6px 18px;color:white;background:#143832cc;border:1px solid #fff9}
+#worldJump{transform:translateY(calc(-100% - 8px))}
+#sprint[aria-pressed=true]{background:var(--jade);color:#ffeaac}
+.worldBar button{padding-inline:10px}
+@media(max-width:1100px){
+  .worldBar{gap:5px;padding-inline:10px}
+  .worldBar button{padding-inline:7px}
+  #city,#district{width:17%}
+}
+@media(max-width:880px){
+  .worldBar{flex-wrap:wrap;justify-content:space-between}
+  #city,#district{width:49%;max-width:49%}
+  .vistas{margin-left:0}
+}
+@media(max-width:480px){
+  .worldBar{gap:3px;padding:7px}
+  .worldBar button{font-size:12px;padding:5px 4px}
+  .vistas{gap:0}
+  #worldFull{padding-inline:1px}
+  #worldFull svg{width:17px}
+}
+@media(pointer:coarse),(max-width:760px){
+  #sprint,#worldJump{bottom:62px;right:17px;padding:9px 15px}
+  #world.playingHero [data-move="KeyE"],#world.playingHero [data-move="KeyQ"]{display:none}
+}
+#journey,#journey label,#conversation>div{display:flex;align-items:center;gap:8px}
+#journey{border-bottom:1px solid var(--line);padding:6px 18px;gap:20px;flex-wrap:wrap;font-size:13px;color:var(--muted);background:#f3f6ed}
+#worldModels{flex:none;width:auto}
+#npcEvents{display:contents}
+#journey label{white-space:nowrap}
+#journey select{font-size:13px;height:30px;max-width:200px;text-overflow:ellipsis;padding:2px 8px}
+#autoExit{accent-color:var(--jade)}
+#speak,#crossing,#conversation{position:absolute;left:50%;transform:translateX(-50%);z-index:4;border:1px solid #ffedaf99;background:#122f2eea;color:#fffbed;box-shadow:0 5px 22px #0b1e2433}
+#speak,#crossing{bottom:48px;border-radius:24px;padding:9px 19px;font-size:15px;white-space:nowrap}
+#crossing{bottom:30%;pointer-events:none}
+#conversation{bottom:38px;max-height:70%;overflow:auto;width:min(620px,90%);padding:14px 24px;border-radius:16px}
+#conversation strong{font:600 21px KaiTi,serif;color:#fbd891}
+#conversation button{padding:5px 14px;border-radius:15px;color:#ffe2a7;background:#ffffff14}
+#conversation button:hover,#speak:hover{background:#286557}
+#conversation p{font-size:16px;line-height:1.7;white-space:pre-line;margin:10px 0 0}
+#endTalk{margin-left:auto}
+#nextLine{float:right}
+#lineNumber{font-size:12px;color:#d6e7dd}
+@media(max-width:850px){
+  #journey{padding:5px 8px;gap:4px 10px;display:grid;grid-template-columns:1fr 1fr}
+  #journey label{font-size:12px;min-width:0;gap:4px}
+  #journey select{min-width:0;width:100%;font-size:12px}
+  #speak{bottom:145px;font-size:13px}
+  #conversation{padding:10px 14px;bottom:10px}
+  #conversation p{font-size:14px}
+}
+.place h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#worldView:has(#conversation:not([hidden])) #touchPad,#worldView:has(#conversation:not([hidden])) #sprint{visibility:hidden}
+@media(max-width:480px){
+  .place h2{font-size:19px;letter-spacing:1px}
+  .place{max-width:calc(100% - 126px)}
+}
+#worldMessage.previewing:not(:empty){top:auto;bottom:40px;transform:translateX(-50%);background:#102120dc;color:#fff2c7;font-size:13px;padding:7px 15px;border-radius:18px;pointer-events:none}
+
+.worldBar{flex-wrap:wrap}
+#scenePacks [data-rows]>div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
+#scenePacks label{overflow-wrap:anywhere}
+#scenePacks input[type=file]{max-width:100%}
+#scenePacks [data-rows] button{flex:none;color:var(--jade)}

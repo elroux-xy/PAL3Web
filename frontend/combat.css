@@ -1,0 +1,308 @@
+/* Reserve the status label's intrinsic width even between breakpoints. */
+header .bar{width:min(1440px,96%);grid-template-columns:auto minmax(0,1fr) auto;gap:clamp(14px,2vw,34px)}
+header nav{justify-content:space-evenly;gap:6px}
+header nav button{font-size:15px;gap:6px;white-space:nowrap}
+header #status{white-space:nowrap;flex-shrink:0}
+@media(max-width:1370px){header .brand span{display:none}}
+@media(max-width:1170px){header nav button svg{display:none}}
+@media(max-width:958px){
+  header .bar{grid-template-columns:1fr auto;gap:0;height:auto;padding-top:10px}
+  header nav{grid-row:2;grid-column:1/-1;height:46px;justify-content:space-between}
+  header .brand{font-size:22px}
+  header .brand img{width:34px}
+}
+@media(max-width:650px){
+  header nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:auto;padding:6px 0 0;gap:0}
+  header nav button{font-size:clamp(11px,3.45vw,14px);height:35px}
+}
+main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5vh,30px)}
+.simulating .player{display:none}
+#simulator{height:auto;grid-column:1/-1}
+#simForm{float:none}
+.simHeading,.simToolbar{display:flex;align-items:center;gap:16px;padding:16px 3%;background:linear-gradient(108deg,#ecf3e9,#f5f5e9 60%,#e9eee1);border-bottom:1px solid #d8e3d8}
+.simHeading{justify-content:space-between;flex-wrap:wrap}
+#simulator select[data-quality]{flex:none;width:auto;max-width:100%;font-size:14px;padding:5px 9px}
+#simModels{margin-left:auto}
+.simHeading h2{font:700 28px/1.35 var(--serif);letter-spacing:3px}
+#simulator button{font-weight:600;color:var(--jade);font-size:14px;min-height:34px}
+#simulator button:hover{background:#dbe9de;border-radius:7px}
+#simulator .simPrimary{background:var(--jade);color:white;border-radius:8px;padding:6px 20px}
+#simulator .simPrimary:hover{background:#115348}
+#simulator #simStart{padding:12px 24px;font-size:16px;letter-spacing:1px;box-shadow:0 4px 10px #16564722}
+.simConfig{display:grid;grid-template-columns:1.26fr 1fr;padding:22px 3% 30px;gap:3%}
+.simConfig>div{min-width:0}
+.simConfig>div+div{border-left:1px solid var(--line);padding-left:7%}
+.simConfig h3{margin:0 0 13px;font:700 21px/1.4 var(--serif);letter-spacing:2px;display:flex;align-items:center;gap:14px}
+.simConfig h3:not(:first-child){margin-top:25px}
+.simConfig h3:before{content:"";width:9px;height:9px;background:#b69560;transform:rotate(45deg);margin:0 -3px 0 3px}
+.simConfig h3 small{font:13px sans-serif;letter-spacing:0}
+#simulator select,#simulator input[type=number]{border:1px solid #cedad0;background:#ffffff9c;border-radius:6px;width:100%;height:36px;padding:0 7px;font-size:14px;color:var(--ink)}
+#simulator input[type=checkbox]{accent-color:var(--jade);width:16px;height:16px;margin:0 6px 0 0;vertical-align:-3px}
+.simMember>div:first-child,.simLabels{display:grid;align-items:center;grid-template-columns:36px 1.1fr .83fr .76fr 1.9fr 58px;gap:8px}
+.simLabels{font-size:13px;color:var(--muted);margin:0 0 4px}
+.simMember{padding:7px 0;border-bottom:1px solid #eaeee6}
+.simMember img,.simMember i,#simFoes img,#simFoes i{display:block;width:36px;height:36px;object-fit:contain;border-radius:50%;background:#e2ede3;color:#849d8d;text-align:center;line-height:36px;font-style:normal}
+.simMember small{grid-column:3/-1}
+.simGear{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:12px;background:#edf3e9;margin-top:9px;border-radius:8px}
+.simGear label{font-size:13px}
+.simGear small{grid-column:1/-1}
+#simFoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+#simFoes>div{display:flex;align-items:center;gap:8px}
+#simFoes i{background:#f4e9d8}
+.simMember i,#simFoes i{overflow:hidden;flex-shrink:0}
+.simMember i img,#simFoes i img{width:100%;height:100%;transform:scale(1.9);background:none}
+.simMember i img{transform:translate(-4%,44%) scale(1.9)}
+#simFoes i img{transform:translateY(-13%) scale(1.7)}
+.simOptions{display:grid;gap:12px;margin:24px 0 34px}
+.simOptions label{display:flex;gap:18px;align-items:center}
+.simEvent{display:flex;gap:12px;align-items:center;padding:9px 0}
+.simEvent fieldset{border:none;margin:0;padding:0;display:flex;gap:6px;align-items:center;min-width:0;flex:1}
+.simEvent fieldset:disabled{opacity:.45}
+.simEvent fieldset select:first-child{flex:0 0 82px}
+.simEvent fieldset span{margin:0 5px}
+.simEvent fieldset select:nth-child(3),#simEvents input[type=number]{flex:0 0 68px}
+.simTip{display:block;background:#f2f3e8;border-radius:8px;padding:13px 17px;margin-top:20px;line-height:1.85}
+#simError{color:#a34431;background:#fff1e2;padding:12px 3%}
+.simToolbar{padding-block:10px;font-size:14px;flex-wrap:wrap}
+.simToolbar>*{white-space:nowrap}
+.simToolbar strong{margin-right:auto}
+.simScreen{position:relative;isolation:isolate;height:clamp(420px,calc(100dvh - 242px),675px);background:#102b2b;overflow:hidden}
+.simScreen canvas{width:100%;height:100%;display:block}
+#simAmbush{position:absolute;top:5%;left:50%;transform:translateX(-62%);display:grid;place-items:center;width:clamp(142px,18vw,186px);aspect-ratio:161/57;background-position:left bottom;background-size:159.01% 112.28%;font:700 clamp(17px,2.1vw,22px) var(--serif);color:white;text-shadow:0 2px 2px #081216}
+.simDamage,.simFloat{position:absolute;z-index:3;pointer-events:none;white-space:nowrap;font:800 clamp(16px,2.1vw,27px)/1.1 Georgia,serif;color:#fff4cf;text-shadow:1px 2px 2px #351808,-1px -1px 2px #281711,0 0 5px #291400}
+.simScreen [data-kind=damage][data-side=ally]{color:#adc9ff;text-shadow:0 2px 3px #002056,0 0 4px #001639}
+.simScreen [data-kind=critical]{color:#ffac59;text-shadow:1px 2px 3px #661900,0 0 6px #dd3700}
+.simScreen [data-kind=heal]{color:#9bffae;text-shadow:1px 2px 3px #002818,0 0 5px #003816}
+.simScreen [data-kind=sp]{color:#fbe0a2}
+.simScreen [data-kind=mp]{color:#faa8d5}
+.simScreen :is([data-kind=miss],[data-kind=money],[data-kind=gu]){color:#57ffff}
+#battleHud{position:absolute;inset:0;pointer-events:none;--unit:1;--panel:1;user-select:none}
+#battleHud button,#battleHud button:hover{pointer-events:auto;display:block;position:absolute;min-height:0;background-color:transparent;background-repeat:no-repeat;border-radius:0;transition:none}
+#battleHud button:disabled{opacity:1;pointer-events:none}
+#simAmbush{pointer-events:none;z-index:5}
+#simFooter{display:flex;align-items:center;gap:12px;padding:7px 2%;font-size:14px;min-height:52px;background:#f0f5eb}
+#simTurn{color:var(--jade);white-space:nowrap}
+#simNotice{color:#945527}
+#simAim{margin-left:auto;display:flex;gap:8px;min-width:195px}
+#simAim button{white-space:nowrap}
+#simSequence{position:absolute;top:1.67%;right:0;width:317px;height:32px;transform-origin:top right;transform:scale(var(--panel));background-repeat:no-repeat;z-index:3}
+#battleHud #simSequence button{top:-2px;left:-23px;width:64px;height:64px;background-size:64px 64px;clip-path:inset(0 27% 43% 27%)}
+#battleHud #simSequence button[data-enemy]{clip-path:inset(37% 28% 0 28%)}
+.simReady{position:absolute;left:206px;top:23px;z-index:5;pointer-events:none;mix-blend-mode:screen}
+.simReady .gArt{position:absolute;left:0;top:0;translate:-50% -50%;mix-blend-mode:plus-lighter;mask-mode:luminance;mask-repeat:no-repeat}
+#simSequence .charging{filter:drop-shadow(0 0 5px #ffafe5) brightness(1.45)}
+#simSequence .charging::after{content:"";position:absolute;width:28px;height:28px;left:18px;top:14px;border-radius:50%;background:radial-gradient(white,transparent 60%);animation:simPulse .65s ease-in-out infinite alternate}
+@keyframes simPulse{from{opacity:.24;transform:scale(.6)}to{opacity:.93;transform:scale(1.1)}}
+#simCards,#simSparks{position:absolute;left:0;bottom:0;height:106px;transform:scale(var(--unit));transform-origin:left bottom;z-index:3}
+#simCards{display:flex;width:max-content}
+#battleHud #simCards button{position:relative;width:209px;height:106px;overflow:visible;color:white}
+#simCards i,#simCards b,#simCards span{display:block;position:absolute;background-repeat:no-repeat;background-position:left bottom;pointer-events:none}
+#simCards span{height:8px}
+.buffIcons{position:absolute;pointer-events:none}
+@media (prefers-reduced-motion:no-preference){.buffIcons:not(:empty){animation:statusLight .262s ease-in-out infinite alternate}}
+#simCards .buffIcons i{pointer-events:auto}
+@keyframes statusLight{from{filter:brightness(.59)}to{filter:brightness(.98)}}
+#simCards .buffIcons{top:85px;left:0;z-index:1}
+#simBodies .buffIcons{bottom:100%;height:23px;left:50%;transform:translateX(-50%) scale(var(--unit));transform-origin:bottom}
+#simBodies .buffIcons i{position:absolute;display:block;background-position:left bottom;background-repeat:no-repeat}
+#simBodies button:not(.lit) .buffIcons{display:none}
+#simCards .fallen{filter:grayscale(1) brightness(.55)}
+#simCards .weak>i:nth-child(2){opacity:.78;box-shadow:inset 0 -12px 17px -8px #ff412a}
+#simCards .weak b:first-of-type{color:#ff9577}
+#simCards .current{filter:drop-shadow(0 0 5px #fffad6)}
+#simCards .simAutomatic::after{content:"自";position:absolute;top:2px;left:18px;background:#083d38;color:#fff6b0;font:700 16px var(--serif);border:1px solid #a4dac1;border-radius:50%;width:22px;height:22px}
+#battleHud #simStopAuto{left:10px;top:10px;border:1px solid #91ddce;border-radius:7px;padding:7px 12px;color:#fff9d7;background:#093633df;z-index:4}
+#battleHud .strategyPanel{width:158px;height:158px;background-position:left bottom;transform:scale(var(--panel));pointer-events:auto}
+#battleHud .strategyPanel i{position:absolute;left:57px;top:31px;width:38px;height:16px;background-position:left bottom}
+#battleHud .strategyPanel button{width:73px;height:25px;background-position:left bottom}
+#battleHud .strategyPanel button:disabled{opacity:.62}
+#battleHud .strategyPanel button:is(:hover,:focus-visible){filter:brightness(1.3)}
+#battleHud #simStrategyOK{left:35px;top:127px;width:92px;height:26px}
+#simCards b{font:700 19px/1.12 Georgia,serif;width:77px;text-align:center;color:#fffbe4;text-shadow:0 1px 3px #250d00,0 0 4px #2b1400}
+#simCards .highlight,#simSequence .highlight{filter:brightness(1.45) drop-shadow(0 0 3px yellow)}
+#simWheel,#simPanel{position:absolute;bottom:calc(116px * var(--unit));left:calc(9px * var(--unit));width:256px;height:256px;transform-origin:left bottom;transform:scale(var(--panel));background-repeat:no-repeat;background-position:left bottom;z-index:2}
+#battleHud #simWheel button,#battleHud #simWheel button:hover{width:46px;height:46px;background-position:bottom left;background-image:var(--base);border-radius:50%}
+#battleHud #simWheel button:is(:hover,:focus-visible){background-image:var(--over)}
+#battleHud #simWheel button:active{background-image:var(--down)}
+#battleHud #simCancel{bottom:calc(118px * var(--unit));right:2%;color:white;border:1px solid #87c3bd;border-radius:5px;background:#062c30d9;padding:5px 15px;z-index:3}
+#battleHud .lineupPanel button{width:40px;height:38px;background-position:left bottom;touch-action:none;border-radius:50%}
+#battleHud .dragFace{position:absolute;width:40px;height:38px;background-position:left bottom;pointer-events:none;filter:drop-shadow(0 0 6px #ffee91)}
+#battleHud .lineupPanel button:is(:hover,.held,.over){background-position:left bottom;box-shadow:0 0 10px 4px #fffca8;filter:brightness(1.3)}
+.spellTabs{position:absolute;display:flex;top:68px;left:48px}
+#battleHud .spellTabs button{position:relative;width:32px;height:32px}
+.spellRows{position:absolute;top:130px;left:31px;width:210px;height:98px;pointer-events:auto;overflow:auto;scrollbar-color:#378579 #013b38;font-size:13px}
+.spellRows>div{display:flex;height:19.5px;align-items:center}
+#battleHud .spellRows button{font:600 14px/19px var(--serif);position:relative;display:flex;justify-content:space-between;width:100%;text-align:left;padding:0 5px;color:#061d23}
+#battleHud .spellRows button:hover{color:white;background:#08554fcc}
+#battleHud .abilityList.skill .spellRows{top:111px;height:117px}
+#battleHud .abilityList:is(.skill,.item) .spellRows button{width:179px}
+#battleHud .spellRows button:disabled{opacity:.46}
+#battleHud .spellRows button span:first-child{flex:1}
+#battleHud .spellRows button .simRank{min-width:68px;text-align:right;font:600 12px/19px var(--serif)}
+#simBodies{position:absolute;inset:0;isolation:isolate}
+#battleHud #simBodies button{transform:translateX(-50%);min-height:32px;display:block;background:transparent;overflow:visible}
+#simBodies button span{position:absolute;bottom:104%;left:50%;transform:translateX(-50%);color:#fffee2;white-space:nowrap;font:600 clamp(12px,1.32vw,18px) Georgia,serif;text-shadow:0 1px 3px #150b00,1px 1px 3px #000;display:none;pointer-events:none}
+#simBodies button:is(.lit,.acting) span{display:block}
+#simBodies .acting>i{display:block;position:absolute;bottom:112%;left:calc(50% - 10px);width:20px;height:32px;background:conic-gradient(from 0deg,#fffa93,#ffdc0e,#8f6808,#ffe644);clip-path:polygon(50% 0,95% 42%,50% 100%,5% 42%);animation:turnMarker 1.1s ease-in-out infinite alternate}
+#simBodies button.acting span{left:calc(50% + 11px);transform:none;bottom:126%}
+@keyframes turnMarker{to{transform:translateY(6px) rotateY(160deg)}}
+@media(max-width:700px){
+  #simFooter{flex-wrap:wrap;font-size:12px;gap:5px}
+  #simAim{min-width:166px}
+  #simFoes small{font-size:11px}
+  #simFoes>div{min-width:0}
+  #simFoes select{min-width:0}
+  #simBodies button.acting span{left:50%;bottom:155%;transform:translateX(-50%)}
+}
+#simResult{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#02181d44;cursor:pointer;overflow:auto}
+#simResult:has(#simGameOver){z-index:10;background:white;animation:gameOverIn 1s ease-in-out}
+#simResult #simGameOver{width:100%;height:100%;border-radius:0;background:transparent no-repeat center bottom / auto 170.6667%;animation:gameOverIn .6s .4s ease-out both}
+@keyframes gameOverIn{from{opacity:0}to{opacity:1}}
+.simBanner{background-size:168.42% 146.7%;background-position:left bottom;height:min(80%,349px);aspect-ratio:152/349;filter:drop-shadow(2px 4px 8px #14241f9e);animation:simWin .45s ease-out}
+@keyframes simWin{from{opacity:0;transform:scale(1.5)}}
+.simCards{display:flex;justify-content:center;width:100%;gap:1%;padding:0 1% 15px;container-type:inline-size}
+.simCard{position:relative;aspect-ratio:192/256;width:min(23%,192px);background-size:133.333% 100%;color:white;text-align:center;font:700 min(2cqw,17px)/1.65 var(--serif);text-shadow:1px 1px 2px #000}
+.simCard{animation:simDrop .413s cubic-bezier(.55,.085,.68,.53) backwards}
+@keyframes simDrop{from{transform:translateY(-100%);opacity:0}}
+.simCard img{position:absolute;left:5%;top:-6%;width:33.33%}
+.simCard .simVitalLabels{left:35%;top:-7.4%;width:33.33%}
+.simCard strong,.simCard b{display:block;position:absolute;inset:0 5% auto 0;color:#ffe4a0}
+.simCard b{top:83%}
+.simCard span{position:absolute;width:26%}
+.simCard .simVital{left:49%;width:39%;font:600 min(1.46cqw,12px)/1.1 sans-serif;background:linear-gradient(to right,var(--tint) var(--bar),#142a31 var(--bar));border-radius:5px}
+#simPrompt{position:absolute;top:45%;color:#ffffeb;display:grid;place-items:center;text-shadow:1px 2px 2px black;background-position:left bottom;font:700 clamp(16px,3.9vw,21px) var(--serif);filter:drop-shadow(0 0 16px #031517)}
+#simPrompt.simLevel{width:min(89%,295px);aspect-ratio:235/64;background-size:109% 100%}
+#simPrompt.simSpell{width:min(93%,378px);aspect-ratio:302/75;background-size:169.54% 170.67%}
+#simulator #simNext,.simSummary{position:absolute;bottom:3%;padding:5px 15px;border-radius:7px;color:white;background:#092d2de6;text-align:center}
+@media(max-width:1010px){
+  .simConfig{grid-template-columns:1fr;gap:24px}
+  .simConfig>div+div{padding:18px 0 0;border:0;border-top:1px solid var(--line)}
+  .simOptions{margin:15px 0 22px}
+  .simScreen{height:clamp(340px,55vw,570px)}
+}
+@media(max-width:650px){
+  .simHeading h2{font-size:22px}
+  #simulator #simStart{padding:10px}
+  .simConfig{font-size:13px}
+  .simConfig h3{font-size:19px}
+  .simMember>div:first-child,.simLabels{grid-template-columns:25px 1fr .77fr .77fr 1.38fr 44px;gap:3px}
+  .simMember img,.simMember i,#simFoes img,#simFoes i{width:25px;height:25px;line-height:25px}
+  #simulator select,#simulator input[type=number]{padding:0 1px;font-size:13px}
+  .simEvent,.simEvent fieldset,#simFoes>div{gap:5px}
+  .simEvent fieldset select:first-child{flex-basis:65px}
+  .simEvent fieldset select:nth-child(3){flex-basis:52px}
+  .simGear{grid-template-columns:1fr 1fr}
+  #simFoes{gap:8px}
+  #simulator button{font-size:12px}
+  .simToolbar{gap:6px;flex-wrap:wrap;justify-content:space-between;font-size:12px}
+  .simToolbar strong{display:none}
+  #simulator .simPrimary{padding:4px 10px}
+  .simScreen{height:clamp(320px,80vw,400px)}
+  .simCards{display:grid;grid-template-columns:repeat(2,98px);justify-content:center;row-gap:4px;padding-bottom:35px}
+  .simCard{width:98px;font-size:10px}
+  .simCard:only-child{grid-column:1/-1;justify-self:center;width:168px;font-size:16px}
+  .simCard .simVital{font-size:7px}
+  .simSummary{font-size:12px;bottom:0}
+}
+.simCustomize{grid-column:1/-1;border-top:1px solid #cfdece;padding-top:7px}
+.simCustomize summary{cursor:pointer;font-weight:600;font-size:14px;color:#16685c}
+.simStates,.simRanks{display:grid;gap:6px;margin:10px 0 4px;grid-template-columns:repeat(auto-fit,minmax(64px,1fr))}
+.simRanks{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.simRanks>div,.simProgress{display:flex;gap:5px;align-items:center;font-size:13px}
+.simRanks>div>span{flex:1}
+.simRanks>div small{width:36px}
+#simForm .simRanks input{width:54px;padding:3px}
+.simProgress{grid-column:1/-1}
+#simForm .simProgress input{width:min(42%,135px)}
+#simEvents{padding:0;margin:0;border:0;min-width:0}
+.simGrowth{display:grid;gap:6px;font-size:14px}
+.simGrowth small{color:#587468}
+#simFoes .simCorpse{color:#925923}
+.simCard>small{position:absolute;top:101%;left:4%;width:92%;border-radius:4px;background:#0b282cd9;color:#ffefbd;font:600 min(1.3cqw,12px)/1.55 var(--serif)}
+#simPrompt.simGet{width:min(93%,405px);aspect-ratio:359/91;background-size:142.62% 140.66%}
+.simPreview{position:absolute;right:12px;top:12px;background:#092d2de6;color:#ffe6b2;border-radius:5px;padding:4px 12px}
+.simSummary{width:min(94%,940px);max-height:36%;overflow:auto;line-height:1.6;cursor:auto}
+.simSummary small{display:block;color:#c8d9d7}
+.simAwards strong{color:#ffe09b}
+.simAwards span{display:inline-block;margin-left:1em;color:#fff3c1}
+#simulator #simCarry{margin:3px 0 3px 12px;background:#e3efdb;color:#154f43;padding:5px 10px;border-radius:6px}
+#simResult:has(.simSummary:not([hidden])) .simCard{animation:none}
+#simResult:has(.simSummary:not([hidden])) .simCards{margin-bottom:min(18vh,140px)}
+@media(min-width:721px) and (max-height:760px){
+  #simResult:has(.simSummary:not([hidden])) .simCard{width:min(21%,150px);font-size:13px}
+}
+@media(max-width:720px){
+  .simScreen:has(.simSummary:not([hidden])){height:clamp(460px,65dvh,540px)}
+  .simCards{row-gap:19px}
+  #simResult:has(.simSummary:not([hidden])){display:flex;flex-direction:column;justify-content:start}
+  #simResult:has(.simSummary:not([hidden])) .simCards{margin:0;padding:12px 0 23px;flex-shrink:0}
+  .simSummary{position:relative;max-height:none;bottom:auto;overflow:visible;margin-bottom:8px}
+  .simCard>small{font-size:8px}
+  #simulator #simCarry{margin-left:6px}
+}
+.simRanks label,.simStates label{display:flex;gap:4px;align-items:center;justify-content:space-between;white-space:nowrap}
+.simStates label{justify-content:flex-start}
+#simForm .simRanks select{width:74px;padding:3px;font-size:12px}
+#simForm .simStates input{width:15px;height:15px;accent-color:#167568}
+.simComboPick{display:flex;gap:12px;align-items:center}
+#simForm .simComboPick select{flex:1}
+#simComboHint{background:#f1f5ee;border-radius:7px;padding:10px 14px;margin-top:10px;line-height:1.65;font-size:13px;color:#48685d}
+#simComboHint strong{color:var(--jade)}
+.simFade{position:absolute;inset:0;z-index:6;pointer-events:none}
+.simSummon{position:absolute;inset:0;background:#000;z-index:7;color:white;display:grid;place-items:center}
+.simSummon video{position:absolute;width:100%;height:100%;object-fit:contain}
+.simSummon button{position:absolute;right:12px;bottom:12px;padding:4px 14px;background:#f5f9ee;border-radius:6px}
+#battleHud .item .spellTabs{gap:12px}
+#simSwordSetup{background:#eff4ec;padding:11px 14px;margin:14px 0;border-radius:8px}
+#simSwordSetup summary{cursor:pointer;font:600 15px/1.6 var(--serif);color:var(--jade)}
+#simSwordSetup fieldset{border:none;margin:10px 0 0;padding:0;min-width:0;display:grid;gap:10px;font-size:14px}
+#simSwordSetup fieldset:disabled{opacity:.55}
+#simSwordSetup label,.swordFaces>div,.swordValues{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#simSwordSetup select{flex:1;min-width:0}
+#simSwordSetup input[type=number]{width:80px}
+#simSwordSetup #simSwordSync{width:58px}
+.swordValues,.swordFaces{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between}
+#simSwordSetup .swordFaces>div{gap:5px;color:#556758}
+#simSwordSetup .swordFaces label{gap:0}
+#simSwordSetup input[type=checkbox]{margin-right:3px}
+.swordFaces strong{color:var(--jade)}
+#simSwordSetup #simSwordFull{background:#d7e7da;border-radius:6px;padding:2px 10px}
+#simCards .swordFill{left:16px;bottom:8px;width:24px}
+/* Blend the stars together, then add the layer to the whole battlefield.
+   The transformed card bar isolates its children from the canvas below. */
+#simSparks,.swordSpark{pointer-events:none;mix-blend-mode:screen;mix-blend-mode:plus-lighter}
+#simSparks{width:100%}
+.swordSpark{position:absolute;background:var(--spark,radial-gradient(white,#52bfff99 18%,transparent 65%)) center/contain no-repeat}
+#battleHud #simWheel #simSword{left:-10px;top:219px;width:48px;height:50px;background:none}
+#simSword::before{content:"";position:absolute;bottom:0;left:0;width:84px;height:84px;background:var(--base) left bottom no-repeat;pointer-events:none}
+#simSword:is(:hover,:focus-visible)::before{background-image:var(--over)}
+#simSword:active::before{background-image:var(--down)}
+#simTechniqueSetup{margin:18px 0;padding:10px 14px;background:#eff4ec;border-radius:8px;font-size:14px}
+#simTechniqueSetup summary{color:var(--jade);cursor:pointer;font:600 15px/1.6 var(--serif)}
+#simTechniqueSetup .simOptions{margin:10px 0;grid-template-columns:1.5fr 1fr}
+#simTechniqueSetup .simOptions label{display:grid;gap:4px}
+#simTechniqueSetup small{display:block;line-height:1.6;margin-top:6px}
+#simFoes>div{display:grid;grid-template-columns:auto auto minmax(0,1fr);row-gap:3px}
+#simFoes select[data-key^="move-"]{grid-column:2/-1;font-size:12px;min-width:0;width:100%}
+#simFoes .simLoot{grid-column:2/-1;font-size:12px;color:#637568}
+#simBag{color:#345e54;max-width:48%;overflow-wrap:anywhere}
+#battleHud #simWheel button[aria-disabled=true]{background-image:var(--locked);cursor:not-allowed}
+#battleHud .spellRows button[aria-disabled=true]{opacity:.57;cursor:not-allowed;background:none;color:#263e3b}
+.simTouchPreview{position:absolute;top:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:82%;padding:6px 12px;text-align:center;color:#fff3c3;background:#042d30ed;border:1px solid #87c3bd;border-radius:6px;z-index:4;font:16px/1.4 var(--serif);pointer-events:none}
+@media(pointer:coarse){
+  #battleHud .spellRows{touch-action:none;overscroll-behavior:contain;-webkit-touch-callout:none}
+  #battleHud .spellRows>div,#battleHud .spellRows button{height:38px;align-items:center}
+  #battleHud .spellRows button{font-size:16px}
+  #battleHud button{touch-action:manipulation}
+}
+#simLootResult{position:absolute;z-index:6;pointer-events:none;top:6%;left:50%;transform:translateX(-50%);width:min(85%,360px);aspect-ratio:359/90;background-size:142.62% 142.22%;background-position:left bottom;display:grid;place-items:center;font:700 clamp(15px,2vw,20px) var(--serif);color:#fffbd7;text-shadow:0 2px 2px #081216;text-align:center;white-space:pre-line}
+@media(max-width:700px){#simBag{order:5;max-width:none;width:100%;text-align:right}}
+
+#battleHud #simPanel.protectPanel{width:230px;height:200px;pointer-events:auto}
+.protectPanel i{position:absolute;background-position:left bottom;background-repeat:no-repeat;pointer-events:none}
+#battleHud .protectPanel [data-guard]{left:37px;width:32px;height:32px;background-position:left bottom;border-radius:50%}
+#battleHud .protectPanel [data-guard]:is(.focus,:hover){filter:brightness(1.23)}
+#battleHud .protectPanel [data-guard][aria-pressed=true]{box-shadow:0 0 7px 3px #ffe88a}
+#battleHud #simGuardOK{left:68px;top:170px;width:92px;height:26px;background-image:var(--base);background-position:left bottom}
+#battleHud #simGuardOK:hover{background-image:var(--hover)}
+#battleHud #simGuardOK:active{background-image:var(--down)}

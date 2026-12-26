@@ -1,0 +1,41 @@
+services:
+  web:
+    build: .
+    platform: linux/amd64
+    user: "${WEB_UID:?use start.sh}:${WEB_GID:?use start.sh}"
+    network_mode: host
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,mode=1777,size=128m
+    environment:
+      PAL3_DIR: /game
+      PAL3_DATA_DIR: /state
+      PAL3_PORT: "${WEB_PORT:?use start.sh}"
+      PAL3_LAN_HOSTS: "${WEB_LAN:-}"
+    volumes:
+      - type: bind
+        source: "${WEB_GAME:?use start.sh}"
+        target: /game
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${WEB_STORAGE:?use start.sh}"
+        target: /state
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request as u; u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:'+os.environ['PAL3_PORT']+'/healthz',timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
+    restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"

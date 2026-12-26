@@ -1,0 +1,33 @@
+#gameDialog.gReplay{background:black;grid-template:100% / 100%}
+.storyRound{position:absolute;inset:0;z-index:8;background:black;display:grid;place-items:center;overflow:hidden;outline:none}
+.gReplay .nativePanel{position:absolute;inset:0;display:grid;place-items:center;grid-template:100% / 100%;overflow:hidden}
+.gReplay .fieldBook{isolation:isolate}
+.gReplay .gNative{padding:0;border:0;background:none;color:#00170e}
+.replayHint{line-height:18px;white-space:pre-line;letter-spacing:.03em}
+.replayText{position:relative;font:20px/36px SimSun,var(--serif)}
+.filmTile:is(:hover,:focus-visible) .gArt{filter:brightness(1.75) sepia(.4) saturate(1.35)}
+.miniTile:is(:hover,:focus-visible) .gArt{filter:brightness(1.8) saturate(1.35)}
+.miniTile:is(:hover,:focus-visible)::after,.filmTile:is(:hover,:focus-visible)::after{content:"";position:absolute;inset:0;background:#839fff66;mix-blend-mode:screen}
+.filmTile:is(:hover,:focus-visible)::after{background:#ffac5255}
+.gReplay :is(.miniTile,.filmTile):active{filter:brightness(.68)}
+.replayFilm{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+
+.filmStatus{position:relative;z-index:1;pointer-events:none}
+.filmStatus,.replayLoading{color:#e7f6f8;text-align:center}
+.replayLoading{position:absolute;pointer-events:none}
+.roundClock{translate:var(--extra-x,0px) calc(-1 * var(--extra-y,0px))}
+.gReplay:has(.skiIntro) .roundCanvas{filter:brightness(.48)}
+.roundCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.replayHUD{pointer-events:none;user-select:none}
+.replayHUD button,.replayHUD .gSavePanel{pointer-events:auto}
+.roundFade{background:black;box-shadow:0 0 0 3000px black;opacity:0;pointer-events:none}
+.caveTime{font:bold 26px/1 Arial;color:#04ced7;text-align:right}
+.caveResult,.skiPickup{background:#020609ce;color:#e0ffff;text-align:center;line-height:44px;font-size:20px}
+.gReplay .roundResult{white-space:pre-line;text-align:center}
+.gReplay .skiInstructions{top:260px!important;padding:14px 16px}
+.gReplay .fieldBook .fieldNote{background:#000e}
+.gReplay .roundResult .noteText{display:inline-block;animation:replayAppear .28s ease-out}
+@keyframes replayAppear{from{opacity:0}to{opacity:1}}
+.gReplay .fieldBook .fieldNote:hover{color:#43ece8}
+.skiPickup{line-height:49px}
+@media(max-width:700px){.gTip span{display:none}.gTip{justify-content:center;flex-wrap:wrap;font-size:12px}}

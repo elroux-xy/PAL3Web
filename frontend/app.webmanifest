@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "lang": "zh-CN",
+  "name": "PAL3Web · 听剑阁",
+  "short_name": "PAL3Web",
+  "start_url": "/#game",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#113b40",
+  "theme_color": "#113b40",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

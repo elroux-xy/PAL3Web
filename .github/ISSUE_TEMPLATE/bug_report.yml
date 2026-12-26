@@ -1,0 +1,40 @@
+name: 报告问题
+description: 提供能帮助复现问题的最小步骤
+body:
+  - type: markdown
+    attributes:
+      value: 这里的内容会公开。请勿粘贴完整日志或上传截图、存档、游戏文件。安全问题请按 SECURITY.md 私密报告。
+  - type: input
+    id: version
+    attributes:
+      label: 版本或公开提交号
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 操作系统、浏览器版本及启动方式
+      placeholder: 例如 Windows 11、Chrome 版本号、便携包
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重现步骤
+      description: 写明入口、场景或资源编号、操作顺序以及复现频率。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期与实际结果
+      description: 如有报错，仅提供已脱敏的必要文字。
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 公开前检查
+      options:
+        - label: 已移除个人信息、路径、网络地址、凭据、存档及游戏资源，确认不涉及安全漏洞。
+          required: true

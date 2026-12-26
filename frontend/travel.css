@@ -1,0 +1,11 @@
+.travelScreen{margin:auto;border-radius:0;max-width:none;max-height:none;width:100vw;height:100dvh;border:0;padding:0;overflow:hidden;background:black;color:white;user-select:none;touch-action:none;font:16px var(--serif)}
+.travelScreen::backdrop{background:#000}
+.travelHUD{position:absolute;inset:0;margin:auto;width:min(100vw,calc(100dvh * 4 / 3));height:min(75vw,100dvh);container-type:inline-size}
+.travelScreen[aria-label="四方四象枢"] .travelHUD{margin-left:0}
+.travelHUD canvas,.campScene{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.travelHUD .gSavePanel{position:absolute;inset:0;margin:auto;width:38.625%;height:18%;white-space:pre-line}
+.travelHUD button{cursor:inherit;border:0;background:none;padding:0}
+.travelHUD .gQuestion{font-size:5cqw;line-height:1.4}
+.campScene{animation:campAppear .5s both}
+.campNote{position:absolute;left:30%;top:41%;width:40%;padding:2.2% 3%;color:white;font-size:2cqw;line-height:1.35;animation:campAppear .22s both}
+@keyframes campAppear{from{opacity:0}to{opacity:1}}

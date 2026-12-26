@@ -1,0 +1,240 @@
+:root {
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+}
+body {padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)}
+html.immersive,html.immersive body {overflow:hidden;overscroll-behavior:none}
+main > section.expanded:is(#story,#stage,#world,#simulator) {
+  position:fixed;inset:0;z-index:10;
+  width:100%;height:100vh;height:100dvh;min-height:0;
+  border:0;border-radius:0;
+}
+/* The renderer measures the whole viewport. Only controls avoid the cutout.
+   Expanded bars already occupy the top and bottom insets. */
+main > section.expanded {
+  --hud-top:0px;
+  --hud-bottom:0px;
+}
+main > section.expanded.barsFolded {
+  --hud-top:var(--safe-top);
+  --hud-bottom:var(--safe-bottom);
+}
+.expanded :is(.storyBar,.worldBar,#journey,.storyHelp,.worldHelp,.simToolbar,#simFooter,#simForm,.tools,.transport) {
+  margin-inline:var(--safe-left) var(--safe-right);
+}
+.expanded :is(.storyBar,.worldBar,.simToolbar,#simForm) {margin-top:var(--safe-top)}
+.expanded :is(.storyHelp,.worldHelp,#simFooter,#simForm,.tools) {margin-bottom:var(--safe-bottom)}
+.expanded :is(.stageTitle,#resetView) {margin:var(--safe-top) var(--safe-right) 0 var(--safe-left)}
+#story.expanded.fighting #simulator {flex:1;min-height:0;border:none;border-radius:0}
+.expanded #battleHud {inset:var(--hud-top) var(--safe-right) var(--hud-bottom) var(--safe-left)}
+/* Actor picking uses projected canvas coordinates, including the outer strips. */
+.expanded #simBodies {
+  inset:calc(-1 * var(--hud-top)) calc(-1 * var(--safe-right))
+    calc(-1 * var(--hud-bottom)) calc(-1 * var(--safe-left));
+}
+@media (orientation:portrait) {
+  .expanded .simScreen:has(+ #simFooter #simAim:not([hidden])) {--hud-bottom:0px}
+}
+@media (orientation:landscape) {
+  .barsFolded #simPlay {position:relative}
+  .barsFolded #simFooter:has(#simAim:not([hidden])) {
+    position:absolute;top:calc(var(--safe-top) + 8px);left:8px;
+    margin-bottom:0;max-height:none;padding:4px 6px;border-radius:8px;background:#eaf4e9e6;
+  }
+}
+.expanded #simResult {padding:var(--hud-top) var(--safe-right) var(--hud-bottom) var(--safe-left)}
+.expanded :is(#simNext,.simSummary,.simSummon button) {margin-bottom:var(--hud-bottom)}
+.expanded :is(.simPreview,.simSummon button) {margin-right:var(--safe-right)}
+.expanded .movePad {margin:0 var(--safe-right) var(--hud-bottom) var(--safe-left)}
+.expanded :is(#sprint,#worldJump,#speak,#conversation,#storyLine,#storyStatus:not(:empty)) {margin-bottom:var(--hud-bottom)}
+.expanded :is(#sprint,#worldJump,#explorerHead,#partyHead,#skipMovie) {margin-right:var(--safe-right)}
+.expanded :is(#explorerHead,#partyHead,#skipMovie,#mini,#layer,.place) {margin-top:var(--hud-top)}
+.expanded :is(#fieldMap,.place) {margin-left:var(--safe-left)}
+.expanded #fieldMap {margin-block:var(--hud-top) var(--hud-bottom)}
+#world.expanded :is(#mini,#layer) {margin-right:var(--safe-right)}
+#world.expanded.playingHero :is(#mini,#layer) {margin-right:calc(64px + var(--safe-right))}
+.expanded #worldHud {margin-inline:var(--safe-left) var(--safe-right)}
+.expanded #storyActions {margin-right:var(--safe-right)}
+.expanded #storyLine {
+  left:max(1%,var(--safe-left));right:max(1%,var(--safe-right));margin-inline:auto;
+  max-width:calc(100% - var(--safe-left) - var(--safe-right));
+}
+.expanded #conversation {max-width:calc(100% - var(--safe-left) - var(--safe-right))}
+.expanded #storyIntro {padding:var(--hud-top) var(--safe-right) var(--hud-bottom) max(10%,var(--safe-left))}
+.expanded #fieldPanel.nativePanel,.expanded .gReplay .nativePanel {
+  inset:var(--hud-top) var(--safe-right) var(--hud-bottom) var(--safe-left);
+  width:auto;height:auto;
+}
+.fullToggle {flex:none;min-width:38px;min-height:38px;white-space:nowrap}
+.fullToggle[aria-pressed=true] svg {fill:none}
+.gameFull {
+  position:absolute;top:calc(var(--safe-top) + 8px);right:calc(var(--safe-right) + 10px);
+  padding:5px 15px;background:#102f33dc;border:1px solid #fff6;color:#fff3c8;border-radius:20px;font:15px sans-serif;
+}
+.gameFull:hover {color:white;background:var(--jade)}
+.gTitle .gTip {bottom:max(var(--safe-bottom),calc(50% - min(37.5vw,50dvh - 27px) - 20px))}
+.gTitle .gLandscape {width:min(100vw,calc((100dvh - 54px - var(--safe-bottom) - var(--safe-top))*4/3));margin-bottom:calc(46px + var(--safe-bottom) - var(--safe-top))}
+.expanded :is(.storyHelp,.worldHelp) {
+  flex:none;gap:16px;white-space:nowrap;overflow-x:auto;scrollbar-width:none;
+}
+.expanded :is(.storyHelp,.worldHelp)>* {flex:none}
+@media (max-height:500px) {
+  .expanded :is(.storyHelp,.worldHelp) {padding:2px 8px;font-size:12px}
+}
+#simulator.expanded,#story.expanded.fighting #simulator {overflow:auto;overscroll-behavior:contain}
+.expanded #simForm {flex:none}
+.expanded .simHeading {position:sticky;top:0;z-index:1}
+.expanded #simPlay {display:flex;flex-direction:column;flex:1;min-height:0}
+.expanded .simScreen {flex:1;min-height:0}
+.expanded #simFooter {max-height:22%;overflow:auto}
+@media (max-width:950px),(max-height:550px) {
+  .expanded :is(.storyBar,.worldBar,#journey,.simToolbar) {
+    display:flex;flex-wrap:nowrap;justify-content:flex-start;flex:none;
+    overflow-x:auto;gap:6px;padding:4px 8px;scrollbar-width:none;white-space:nowrap;
+  }
+  .expanded :is(.storyBar,.worldBar,#journey,.simToolbar)>* {flex:none;width:auto;max-width:none}
+  .expanded :is(.storyBar,.worldBar,.simToolbar) .fullToggle {
+    position:sticky;left:0;order:-2;background:var(--paper);box-shadow:0 0 0 5px var(--paper);z-index:1;
+  }
+  .expanded #city,.expanded #district {width:125px;max-width:125px}
+  .expanded #storyMovement {order:-1}
+  .expanded #journey select {width:auto;max-width:150px}
+  .expanded #chapter,.expanded #storyStage {display:none}
+  .expanded #simFooter {min-height:34px;font-size:12px;padding:3px 8px}
+  .simHeading {gap:6px;padding:8px}
+  .simHeading small {display:none}
+  .simHeading h2 {font-size:18px}
+  .expanded :is(.tools,.transport) {padding-block:3px}
+}
+
+.movePad,.padMode {display:none}
+@media (pointer:coarse),(max-width:760px) {
+  .padMode {
+    display:inline-flex;gap:4px;align-items:center;color:var(--jade);
+    background:#dfede5;min-height:34px;
+  }
+  .padMode::after {content:"⇄";font:16px sans-serif}
+  .expanded .padMode {order:-1}
+  .movePad {
+    --key:clamp(39px,10vmin,48px);
+    position:absolute;inset:auto 14px 54px;z-index:2;pointer-events:none;
+    display:grid;grid-template-columns:auto 1fr var(--key);grid-template-rows:repeat(2,var(--key));gap:4px;
+    -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+  }
+  .movePad :is(button,.stick) {
+    pointer-events:auto;touch-action:none;color:white;
+    background:#102f33a6;border:1px solid #fffb;border-radius:50%;font-size:21px;
+  }
+  .movePad .arrows {
+    display:grid;grid-area:1/1/3/2;gap:4px;
+    grid-template-columns:repeat(3,var(--key));grid-template-rows:repeat(2,var(--key));
+  }
+  .arrows button:first-child {grid-column:2}
+  .arrows button:nth-child(2) {grid-column:1}
+  .movePad [data-move="KeyE"] {grid-area:1/3}
+  .movePad [data-move="KeyQ"] {grid-area:2/3}
+  .movePad .stick,.movePad.joystick .arrows {display:none}
+  .movePad.joystick .stick {
+    grid-area:1/1/3/2;display:grid;place-items:center;
+    height:calc(2 * var(--key) + 10px);aspect-ratio:1;align-self:center;
+    box-shadow:inset 0 0 0 6px #fff1,0 2px 8px #05131444;
+  }
+  .stick span {width:39%;aspect-ratio:1;border-radius:50%;background:#fff7d9;box-shadow:0 1px 6px #05131477}
+  #storyPad {bottom:max(62px,14%)}
+  #storyPad:not([hidden])~#fieldMap {top:0;bottom:auto}
+  #storyPad:not([hidden])~#fieldMap #compass {top:0;bottom:auto}
+  #storyPad:not([hidden])~#fieldMap #mapSheet {top:37em;bottom:auto}
+  #storyActions {bottom:8px}
+  #story:has(#storyMovement option[value=point]:checked) #storyPadMode {display:none}
+  #world.playingHero #speak {bottom:8px}
+  #world:has(#speak:not([hidden])) #worldHud {visibility:hidden}
+}
+@media (pointer:coarse) and (max-height:500px) {
+  .expanded .movePad {bottom:12px}
+  #story.expanded #storyActions {left:auto;right:8px;transform:none;max-width:calc(100% - 164px - var(--safe-left) - var(--safe-right));overflow:auto}
+  #story.expanded #storyActions>* {flex:none}
+  #world.expanded #worldHud {display:none}
+  #world.expanded :is(#sprint,#worldJump) {bottom:12px}
+  #world.expanded #mini {width:76px;top:6px}
+  #world.expanded #layer {top:86px}
+  #story.expanded #storyIntro h2 {margin:4px 0;font-size:36px}
+}
+
+/* Keep game controls and overlays live while the surrounding bars are folded. */
+.expanded.barsFolded :is(
+  .gTitle .gameFull,.gTitle .gTip,.storyBar,.storyHelp,#storyActions,
+  .worldBar,#journey,.worldHelp,#worldHud,.place,
+  .stageTitle,#resetView,.tools,.transport,
+  .simHeading,.simToolbar,#simFooter:not(:has(#simAim:not([hidden])))
+) {display:none!important}
+.barsFolded .gTitle .gLandscape {
+  margin-bottom:calc(var(--safe-bottom) - var(--safe-top));
+  width:min(100vw,calc((100dvh - var(--safe-bottom) - var(--safe-top))*4/3));
+}
+.barsFolded #simFooter>:not(#simAim) {display:none}
+.barsFolded #simAim {margin:auto}
+.barDock {
+  position:fixed;z-index:20;pointer-events:none;
+  inset:calc(var(--safe-top) + 8px) calc(var(--safe-right) + 8px)
+    calc(var(--safe-bottom) + 8px) calc(var(--safe-left) + 8px);
+}
+.barDock #barToggle {
+  position:absolute;pointer-events:auto;touch-action:none;cursor:grab;
+  -webkit-touch-callout:none;-webkit-user-select:none;user-select:none;
+  width:46px;height:46px;flex-direction:column;gap:4px;
+  border:1px solid #fff3c899;border-radius:50%;background:#123c38cf;
+  color:#fff6d7;font:600 12px/1 sans-serif;box-shadow:0 2px 8px #091b2044;
+}
+.barDock #barToggle::before {
+  content:"";width:16px;height:5px;border-block:2px solid currentColor;
+  border-radius:1px;transition:height .15s;
+}
+.barDock #barToggle[aria-expanded=false]::before {height:1px}
+.barDock #barToggle:hover,.barDock #barToggle:active {
+  color:white;background:var(--jade);border-radius:50%;
+}
+.barDock #barToggle:active {cursor:grabbing}
+
+/* Preserve the active 800×600 artwork and extend only its decorative layer. */
+.gMat {display:none}
+.expanded #gameDialog:is(.gTitle,.gMemories,.gReplay) {
+  background:radial-gradient(ellipse,#5b928d,#113b40 70%,#0c2930);
+  isolation:isolate;
+}
+.expanded #gameDialog.gMemories {background:#163962}
+.expanded #gameDialog.gMenu {background:#09282873}
+#gameDialog:is(.gMenu,.gMemories) {
+  padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+.expanded #gameDialog .gMat {
+  display:block;position:absolute;inset:-5%;z-index:-1;
+  filter:blur(5px) brightness(.8);opacity:.92;
+}
+.expanded .gTitle .gTip {
+  width:min(115dvh,calc(100% - var(--safe-left) - var(--safe-right) - 12px));
+  bottom:calc(var(--safe-bottom) + 4px);background:#092e33c9;border-radius:8px;
+  flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
+}
+.expanded .gTip button {flex:none}
+.expanded .gTip span {white-space:nowrap}
+.expanded .gTitle .gLandscape {
+  max-width:calc(100vw - var(--safe-left) - var(--safe-right));
+  box-shadow:0 3px 22px #041b2299;
+}
+@media (orientation:landscape) {
+  .barsFolded .gTitle .gLandscape {margin:0;width:min(100vw,calc(100dvh * 4/3))}
+}
+
+.filmMat {display:none}
+.expanded .filmMat:has(+ video:not([hidden])) {
+  display:block;position:absolute;inset:0;width:100%;height:100%;
+  pointer-events:none;object-fit:cover;transform:scale(1.12);
+  filter:blur(12px) brightness(.6);background:#081c20;
+}
+.expanded #movie {background:transparent}
+.expanded .gReplay .nativePanel:has(.replayFilm) {inset:0}
+.expanded .gReplay .fieldBook:has(.replayFilm) {
+  width:100%;height:100%;transform:none!important;
+}

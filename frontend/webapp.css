@@ -1,0 +1,96 @@
+/* A shared launch surface for the standalone entry only. */
+#gameLaunch {
+  position:fixed;inset:0;z-index:100;place-content:center;justify-items:center;
+  padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  gap:14px;background:radial-gradient(ellipse,#285956,#113b40 70%,#0c2930);
+  color:#fffbee;text-align:center;
+}
+#gameLaunch strong {font:600 clamp(24px,6vmin,36px) var(--serif);letter-spacing:.14em}
+#gameLaunch span {font-size:14px;color:#d9ece4}
+#gameLaunch button {background:#f2dfb8;color:#113b40;min-height:44px;padding:0 24px;border-radius:24px}
+.standalone body {min-height:100dvh}
+.standalone:not(.immersive) body {border-top:var(--safe-top) solid #113b40;padding-top:0}
+
+/* Top-layer dialogs cover the viewport regardless of body padding. */
+:root {
+  --usable-width:calc(100vw - var(--safe-left) - var(--safe-right));
+  --usable-height:calc(var(--visible-height,100dvh) - var(--safe-top) - var(--safe-bottom));
+}
+dialog:not(#gameDialog) {
+  inset:calc(var(--visible-top,0px) + var(--safe-top)) var(--safe-right)
+    calc(100dvh - var(--visible-height,100dvh) - var(--visible-top,0px) + var(--safe-bottom)) var(--safe-left);
+  max-width:calc(var(--usable-width) - 12px);
+  max-height:calc(var(--usable-height) - 12px);
+}
+.gControls,.gCard,.gTitle .gLandscape,.gTitle .gTip {max-width:var(--usable-width)}
+.gCard {max-height:var(--usable-height);overflow:auto}
+#gameDialog.gReplay .nativePanel:not(:has(.replayFilm)) {
+  inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+.expanded #skipMovie {margin-top:var(--hud-top)}
+.expanded #fieldPanel:not(.nativePanel) {
+  max-height:calc(96% - var(--hud-top) - var(--hud-bottom));
+  max-width:calc(96% - var(--safe-left) - var(--safe-right));
+}
+.expanded :is(#storyStatus:not(:empty),#storyActions,#sideEnding) {max-width:calc(96% - var(--safe-left) - var(--safe-right))}
+.expanded :is(#storyActions,#sideEnding) {margin-bottom:var(--hud-bottom)}
+.expanded #storyActions,#world.expanded #conversation {overflow:auto}
+.expanded .simSummary {max-width:calc(100% - var(--safe-left) - var(--safe-right))}
+@media (pointer:coarse) {
+  body input:is([type=search],[type=number],[type=text]),body textarea {font-size:16px}
+  body #simForm input[type=number] {font-size:16px}
+}
+.typing body {padding-bottom:calc(100dvh - var(--visible-height))}
+.typing main > #simulator.expanded {
+  top:var(--visible-top);height:var(--visible-height);bottom:auto;
+}
+.typing .barDock {top:calc(var(--visible-top) + var(--safe-top) + 8px);height:calc(var(--usable-height) - 16px);bottom:auto}
+.typing dialog:not(#gameDialog) {overflow:auto}
+
+/* Never place a fixed update banner above the play area. */
+.bar:has(.appNotice) #status {display:none}
+.appNotice {
+  flex:none;order:-1;display:inline-flex;align-items:center;justify-self:end;
+  font:13px/1.35 sans-serif;max-width:min(48vw,240px);overflow-x:auto;white-space:nowrap;
+}
+.bar .appNotice {order:0}
+.gTip .appNotice {display:inline-flex;flex:none}
+.gTitle .gTip:has(.appNotice),.tools:has(.appNotice),.simHeading:has(.appNotice),
+.expanded :is(.storyBar,.worldBar,.simToolbar):has(.appNotice) {
+  justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;
+}
+.tools:has(.appNotice)>*,.simHeading:has(.appNotice)>* {flex:none}
+#simulator .appNotice button {color:#fff3c8;background:#153f40;min-height:0}
+.appNotice>* {flex:none;padding:3px 8px;border-radius:6px;color:#fff3c8;background:#153f40;font:inherit}
+.appNotice button:hover {background:#21655d;color:white}
+.hasNotice #barToggle[aria-expanded=false]::after {
+  content:"";position:absolute;top:2px;right:1px;width:9px;height:9px;border-radius:50%;
+  background:#ffdb83;border:1px solid #143634;pointer-events:none;
+}
+
+/* Only the surrounding bar scrolls. Keep update and defer as separate targets. */
+.appNotice:has(> :nth-child(2)) {max-width:none;gap:6px}
+.bar .appNotice:has(> :nth-child(2)) {max-width:min(45vw,300px)}
+.gTitle .gTip:has(.resumeInfo),.gTitle .gTip:has(.appNotice) {
+  flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;
+}
+.gTip small {flex:none;white-space:nowrap}
+.gTip .resumeInfo {color:#ffedb0}
+.suspended :is(#story,#stage,#world,#simulator,#gameDialog) * {animation-play-state:paused!important}
+#gameDialog>.appNotice {position:absolute;top:var(--safe-top);right:var(--safe-right);z-index:50;max-width:90%}
+
+/* Keep the existing folded control's hit target, including near safe edges. */
+:root[data-connection]:not([data-connection=""]) #barToggle[aria-expanded=false] {
+  font-size:0;gap:2px;
+}
+:root[data-connection]:not([data-connection=""]) #barToggle[aria-expanded=false]::after {
+  content:"网络";position:static;width:auto;height:auto;background:none;border:none;
+  color:#ffdf99;font:600 12px/1.1 sans-serif;
+}
+:root[data-connection="登录"] #barToggle[aria-expanded=false]::after {content:"登录"}
+:root[data-connection="更新"] #barToggle[aria-expanded=false]::after {content:"更新"}
+:root[data-connection="等待联网"] #barToggle[aria-expanded=false]::after {content:"等待联网";width:32px;white-space:normal}
+.waitingResource .sceneLoading {background:transparent}
+#gameLaunch .appNotice {max-width:90vw}
+#gameLaunch .appNotice button {padding:4px 10px}
+.waitingResource #gameDialog>.appNotice {z-index:1001}

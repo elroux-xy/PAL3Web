@@ -1,0 +1,63 @@
+/* Leave room for nine navigation links and the status at tablet widths. */
+@media(max-width:1300px){header nav button svg{display:none}}
+@media(max-width:1040px){
+  header .bar{grid-template-columns:1fr auto;gap:0;height:auto;padding-top:10px}
+  header nav{grid-row:2;grid-column:1/-1;justify-content:space-between}
+  header .brand{font-size:22px}
+  header .brand img{width:34px}
+}
+@media(min-width:651px) and (max-width:1040px){header nav{height:46px}header nav button{font-size:14px}}
+@media(max-width:650px){header nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+main.editing{grid-template-columns:minmax(0,1fr)}
+.editing .player{display:none}
+#editor{height:auto;min-height:340px}
+#editor :is(input:not([type=checkbox]),select){border-radius:8px;border:1px solid #d2ded4;background:#fffefb;height:38px;padding:0 10px}
+#editor input[type=number]{width:85px;font-variant-numeric:tabular-nums}
+#editor input[type=checkbox]{accent-color:var(--jade);width:17px;height:17px}
+#editor button{font-weight:500;padding:7px 14px;border:1px solid #ceded4;border-radius:9px}
+#editor button:hover{background:#edf5ef}
+#editor button[aria-pressed=true],#editor .editFoot button:last-child{background:var(--jade);color:white;border-color:var(--jade)}
+#editor .editBar,#editor .editInfo,#editor .editTabs,#editor .editFoot,
+.editRoles,.editLevel,.editFilters,#editor label{display:flex;align-items:center;gap:12px}
+#editor .editBar,#editor .editInfo,#editor .editTabs,#editor>.editFoot,.editBody{padding:16px clamp(14px,3vw,34px)}
+.editBar,.editFoot,.editFilters,.editInfo,.editLevel{flex-wrap:wrap}
+.editBar h2{margin:0 auto 0 0}
+.editBar select{max-width:100%;text-overflow:ellipsis}
+.editInfo{background:linear-gradient(115deg,#e1efe8,#f5f3e1)}
+.editInfo img{width:96px;border-radius:8px}
+.editInfo strong{font:600 21px var(--serif)}
+.editInfo small,.editGrid small,.editNote{display:block}
+.editInfo>div{flex:1}
+#editor .editInfo input{width:154px}
+#editor .editTabs{padding-bottom:0}
+.editRoles{display:grid;grid-template-columns:repeat(5,1fr)}
+.editRoles .gArt{width:42px;height:42px;background-color:#143e39;border-radius:50%}
+.editLevel,.editNote{margin:14px 0}
+.editGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));gap:8px;max-height:clamp(254px,45dvh,520px);overflow-y:auto}
+.editItems{grid-template-columns:repeat(auto-fit,minmax(min(288px,100%),1fr))}
+#editor .editItems input{width:min(138px,54%)}
+.editGrid label{background:#f4f6f0;border-radius:9px;padding:8px 12px;justify-content:space-between}
+.editGrid :is(input,select){flex:none}
+.editGrid small{font-size:12px}
+.editFilters select{flex:none;min-width:88px}
+.editFilters input[type=search]{flex:1;min-width:140px}
+#editor label.edited :is(input,select){border-color:#bf8029;background:#fff3d9}
+#editor .editFoot{border-top:1px solid var(--line);justify-content:flex-end}
+.editFoot span{flex:1;color:var(--jade);font-size:14px;min-width:135px}
+.editConfirm{width:min(460px,90vw);color:var(--ink);padding:22px}
+.editConfirm::backdrop{background:#0a2825a3}
+.editConfirm ul{max-height:38dvh;overflow:auto;padding-left:24px}
+.editConfirm .editFoot{padding-top:14px}
+.editEmpty{margin:auto;max-width:520px;padding:36px;text-align:center;color:var(--muted)}
+.editBlocked{padding:0 22px 10px;color:#934525}
+@media(max-width:760px){
+  .editRoles{gap:5px}
+  #editor .editRoles button{flex-direction:column;padding:7px 0;gap:4px;font-size:14px}
+  #editor .editInfo label{width:100%;justify-content:space-between}
+  #editor .editFoot span{flex-basis:100%}
+  #editor .editBar select{order:1;flex-basis:100%}
+  .editInfo img{width:76px}
+  .editInfo strong{font-size:17px}
+  .editGrid{max-height:55dvh}
+}

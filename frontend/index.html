@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PAL3Web">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#113b40">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="/icon-180.png">
+<script>
+  // Decide before first paint, even if the module graph has not loaded yet.
+  if (navigator.standalone || matchMedia("(display-mode: standalone)").matches) {
+    document.documentElement.classList.add("standalone");
+    if (!location.hash || location.hash==="#game") document.documentElement.classList.add("launching");
+  }
+</script>
+<style>
+  html.launching {background:#113b40}
+  #gameLaunch {display:none}
+  .launching #gameLaunch {display:grid}
+</style>
+<title>PAL3Web · 听剑阁</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="resource-manager.css">
+<link rel="stylesheet" href="viewer.css">
+<link rel="stylesheet" href="scene.css">
+<link rel="stylesheet" href="story.css">
+<link rel="stylesheet" href="game.css">
+<link rel="stylesheet" href="travel.css">
+<link rel="stylesheet" href="field-panel.css">
+<link rel="stylesheet" href="title-extras.css">
+<link rel="stylesheet" href="combat.css">
+<link rel="stylesheet" href="save-editor.css">
+<link rel="stylesheet" href="fullscreen.css">
+<link rel="stylesheet" href="webapp.css">
+<!-- module imports -->
+<script defer src="landscape.js"></script>
+<script type="module" src="app.js"></script>
+<div id="gameLaunch">
+  <img width="86" height="86" src="mark.svg" alt="">
+  <strong>PAL3Web · 听剑阁</strong>
+  <span role="status">正在准备游戏…</span>
+  <button hidden>重试</button>
+</div>
+<script>
+  // Keep retry available even when importing the application itself stalls.
+  if (document.documentElement.classList.contains("launching")) {
+    const launch=document.getElementById("gameLaunch");
+    const retry=launch.querySelector("button");
+    retry.onclick=()=>location.reload();
+    const slow=setTimeout(()=>{
+      launch.querySelector("span").textContent="启动较慢，请检查网络或继续等待";
+      retry.hidden=false;
+    },15000);
+    launch.addEventListener("finish",event=>{
+      clearTimeout(slow);
+      if (event.detail) {
+        launch.querySelector("span").textContent="游戏加载失败，请重试";
+        retry.hidden=false;
+      } else {
+        document.documentElement.classList.remove("launching");
+        launch.remove();
+      }
+    },{once:true});
+  }
+</script>
+<header><div class="bar">
+  <div class="brand"><img src="mark.svg" alt="">听剑阁<span>PAL3Web · 非官方</span></div>
+  <nav inert><button id="gameTab" data-icon="grid">进入游戏</button>
+  <button id="musicTab" class="chosen" data-icon="music">原声音乐</button>
+  <button id="modelTab" data-icon="cube">模型查看</button>
+  <button id="sceneTab" data-icon="map">场景漫游</button>
+  <button id="storyTab" data-icon="play">剧情测试</button>
+  <button id="menuTab" data-icon="grid">菜单测试</button>
+  <button id="simulatorTab" data-icon="swords">战斗模拟器</button>
+  <button id="editorTab" data-icon="edit">存档修改</button>
+  <button id="packTab" data-icon="folder">资源浏览</button></nav>
+  <div id="status">正在读取资源</div>
+</div></header>
+<template id="padTemplate">
+  <div class="arrows">
+    <button data-move="KeyW" aria-label="前进">↑</button>
+    <button data-move="KeyA" aria-label="左移">←</button>
+    <button data-move="KeyS" aria-label="后退">↓</button>
+    <button data-move="KeyD" aria-label="右移">→</button>
+  </div>
+  <div class="stick" aria-label="虚拟摇杆"><span></span></div>
+</template>
+<main>
+  <section class="player">
+    <canvas width="1200" height="680" id="art" aria-label="山水画，群峰之间的楼阁和飞鸟"></canvas>
+    <div class="deck">
+      <h1 id="title">听剑阁</h1>
+      <div id="filename">仙剑奇侠传三</div>
+      <audio id="audio" preload="none"></audio>
+      <div class="timeline">
+        <input type="range" id="seek" min="0" max="100" step=".1" value="0" aria-label="播放进度">
+        <div class="times"><span id="elapsed">00:00</span><span id="duration">--:--</span></div>
+      </div>
+      <div class="controls">
+        <button id="mode" title="列表循环" data-icon="repeat"></button>
+        <button id="prev" title="上一首" data-icon="prev"></button>
+        <button id="play" title="播放" data-icon="play"></button>
+        <button id="next" title="下一首" data-icon="next"></button>
+        <button id="like" title="收藏" data-icon="heart"></button>
+      </div>
+      <div class="bottom">
+        <span id="modeLabel">列表循环</span>
+        <button id="mute" title="静音" data-icon="volume"></button>
+        <input id="volume" type="range" min="0" max="1" step=".01" value=".5" aria-label="音量">
+      </div>
+    </div>
+    <div id="problem" role="alert"></div>
+  </section>
+  <section class="panel" id="music">
+    <div class="heading">
+      <h2>曲目列表</h2><span id="count"></span>
+      <label class="search" data-icon="search"><input id="search" type="search" placeholder="搜索曲名或文件名" aria-label="搜索曲名或文件名"></label>
+      <button id="favorites" data-icon="heart" title="只看收藏" aria-pressed="false"></button>
+    </div>
+    <div class="row labels"><span>序号</span><span>曲名</span><span>文件名</span><span>时长</span></div>
+    <div id="list" class="scroll"></div>
+  </section>
+  <section class="panel" id="packs" hidden>
+    <div class="heading"><h2>资源浏览</h2><span id="packCount"></span>
+      <button id="packSettings">场景插件</button>
+      <button id="gallery" aria-pressed="false" data-icon="image">贴图模式</button>
+    </div>
+    <div class="filters">
+      <select id="selectPack" aria-label="选择 CPK 资源包"></select>
+      <label class="search" data-icon="search"><input id="filter" type="search" maxlength="160" placeholder="包内搜索" aria-label="包内搜索"></label>
+    </div>
+    <div class="file labels"><span>文件路径</span><span>存储</span><span>原始大小</span></div>
+    <div id="files" class="scroll"></div>
+    <div class="pages"><span id="total"></span><button id="back">上一页</button><span id="page"></span><button id="forward">下一页</button></div>
+  </section>
+  <section id="story" hidden>
+    <div class="storyBar">
+      <strong id="chapter">永安当</strong>
+      <span id="storyStage"></span>
+      <button id="storyMenu" title="打开游戏菜单（M）" disabled>菜单</button>
+      <button id="storySave" title="自由行动时保存进度" disabled>存档</button>
+      <button id="storyLoad" title="读取手动或自动存档" disabled>读档</button>
+      <button id="storyPadMode" class="padMode">方向键</button>
+      <select id="storyMovement" aria-label="移动方式" title="切换移动方式" disabled>
+        <option value="free">自由视角</option><option value="point">点击移动</option>
+      </select>
+      <select id="storyModels" aria-label="剧情角色模型" title="切换五位主角的模型，包括红葵和蓝葵" disabled>
+        <option value="original">原版模型</option>
+      </select>
+      <select id="storyWater" aria-label="水面效果" title="自动模式会根据设备和帧率调整倒影">
+        <option value="auto">水面 · 自动</option><option value="original">原版水面</option>
+        <option value="light">轻量波纹</option><option value="mirror">实时倒影</option>
+      </select>
+      <button id="storyPause" disabled>暂停</button>
+      <button id="storyAuto" aria-pressed="false">自动对白</button>
+      <select id="storySpeed" aria-label="剧情速度"><option value="1">原速</option><option value="2">2 倍</option><option value="4">4 倍</option></select>
+      <button id="storyReset">重来</button>
+      <button id="storyFull" data-icon="expand" title="剧情全屏"></button>
+    </div>
+    <dialog id="gameDialog" aria-label="游戏菜单"></dialog>
+    <div id="theater">
+      <canvas id="storyCanvas" tabindex="0" aria-label="永安当剧情"></canvas>
+      <div id="storyPad" class="movePad" aria-label="移动" hidden></div>
+      <canvas id="jumpHint" width="44" height="32" aria-label="可跳跃" hidden></canvas>
+      <button id="partyHead" hidden aria-label="打开队伍菜单"><canvas width="71" height="90"></canvas></button>
+      <div id="fieldMap" hidden>
+        <canvas id="mapSheet" width="182" height="182" hidden></canvas>
+        <button id="compass" aria-label="小地图" aria-expanded="false" aria-controls="mapSheet" title="开关小地图">
+          <canvas width="68" height="70"></canvas>
+        </button>
+      </div>
+      <span id="emotion" aria-hidden="true"></span>
+      <div id="curtain"></div>
+      <video id="movie" playsinline hidden></video>
+      <button id="skipMovie" hidden>跳过影片 ›</button>
+      <img id="poem" alt="原版过场字幕" hidden>
+      <div id="storyIntro">
+        <small>仙剑奇侠传三 · 序章</small><h2>永安当</h2>
+        <div><button id="beginStory" disabled>从片头开始</button><button id="beginRoom" disabled>从卧房开始</button></div>
+        <div id="sidePractice" hidden>
+          <select id="sideStory" aria-label="选择支线"></select>
+          <button id="beginSide" disabled>试演支线</button>
+          <button id="beginEvents">小事件</button>
+          <button id="beginFavor">好感与结局</button>
+        </div>
+      </div>
+      <div id="sideEnding" hidden>
+        <strong id="sideResult" role="status"></strong>
+        <button id="sideAgain">再试一次</button><button id="sideBack">返回剧情测试</button>
+      </div>
+      <button id="storyLine" hidden>
+        <span class="lineFrame" aria-hidden="true"></span>
+        <img id="portrait" alt="" hidden>
+        <span class="storyText"><strong id="who"></strong><span id="words"></span></span>
+        <img class="advance" alt="">
+        <span id="reaction" hidden>
+          <span class="reactionFrame"><span class="reactionFill"></span></span>
+          <span id="reactionTime"></span>
+        </span>
+      </button>
+      <div id="stealthClock" role="timer" hidden></div>
+      <div id="helm" hidden>
+        <output></output>
+        <div>
+          <button data-helm="-1">左舵</button>
+          <span class="boatGears" role="group" aria-label="船速"></span>
+          <button data-helm="1">右舵</button>
+        </div>
+      </div>
+      <div id="fieldPanel" role="dialog" hidden></div>
+      <div id="storyActions" hidden>
+        <select id="fieldTarget" aria-label="当地目的地" hidden></select>
+        <button id="fieldGo" hidden>寻路</button>
+        <button id="investigate"></button><button id="goDoor">走到门口</button>
+      </div>
+      <span id="storyStatus" role="status">正在准备开场剧情…</span>
+    </div>
+    <div class="storyHelp"><span id="storyHint">原版剧情 · 从本机游戏读取</span><span id="storyProgress"></span></div>
+  </section>
+  <section id="world" hidden>
+    <div class="worldBar">
+      <select id="city" aria-label="区域"></select>
+      <select id="district" aria-label="场景"></select>
+      <div class="vistas">
+        <button id="hero" aria-pressed="false" disabled>景天</button>
+        <button id="sail" hidden aria-pressed="false">行船预览</button>
+        <button id="vista" aria-pressed="true">远眺</button>
+        <button id="aerial" aria-pressed="false">俯瞰</button>
+        <button id="walk" aria-pressed="false">步行</button>
+      </div>
+      <button id="worldPadMode" class="padMode">方向键</button>
+      <select id="worldWater" aria-label="水面效果" title="自动模式会根据设备和帧率调整倒影">
+        <option value="auto">水面 · 自动</option><option value="original">原版水面</option>
+        <option value="light">轻量波纹</option><option value="mirror">实时倒影</option>
+      </select>
+      <button id="lighting" aria-pressed="true" title="切换场景烘焙光照和主角环境光">烘焙光照</button>
+      <button id="locals" aria-pressed="true">人物</button>
+      <button id="ambient" aria-pressed="true" title="播放或暂停场景动画">动画</button>
+      <button id="worldFull" data-icon="expand" title="场景全屏"></button>
+    </div>
+    <div id="journey" hidden>
+      <button id="worldMenu" title="打开当前场景的队伍菜单">队伍菜单 (M)</button>
+      <label>角色<select id="explorerRole">
+        <option value="101">景天</option><option value="104">雪见</option><option value="105">蓝龙葵</option><option value="106">红龙葵</option>
+        <option value="102">徐长卿</option><option value="107">紫萱</option>
+      </select></label>
+      <select id="worldModels" aria-label="漫游角色模型"></select>
+      <label id="layoutLabel">布局<select id="layout"></select></label>
+      <label hidden>剧情预览<select id="sceneStage"></select></label>
+      <button id="fieldEvents">本场事件</button>
+      <span id="npcEvents"></span>
+      <label>落点<select id="landing"></select></label>
+      <label><input type="checkbox" id="autoExit" checked>自动过门</label>
+      <label title="仅用于角色漫游，使用测试存档栏"><input type="checkbox" id="explorerSave">漫游随处存档</label>
+    </div>
+    <div id="worldView">
+      <button id="explorerHead" hidden aria-label="漫游队伍菜单"><canvas width="71" height="90"></canvas></button>
+      <button id="speak" hidden></button>
+      <div id="conversation" role="dialog" aria-labelledby="speaker" hidden>
+        <div><strong id="speaker"></strong><span id="lineNumber"></span><button id="endTalk">结束</button></div>
+        <p id="speech"></p><button id="nextLine">继续</button>
+      </div>
+      <span id="crossing" hidden></span>
+      <canvas id="worldCanvas" tabindex="0" aria-label="三维场景，拖动环视，WASD 移动"></canvas>
+      <div class="place"><span id="placeCode"></span><h2 id="placeName"></h2></div>
+      <canvas id="mini" width="300" height="300" title="点击小地图前往可行走位置" hidden></canvas>
+      <button id="layer" title="切换导航层" hidden></button>
+      <button id="sprint" aria-pressed="false" hidden>奔跑</button>
+      <button id="worldJump" title="面向对岸跳跃 (J)" hidden>跳跃</button>
+      <div id="worldMessage" role="status">正在读取场景目录…</div>
+      <div id="worldGears" class="boatGears" role="group" aria-label="船速" hidden></div>
+      <div id="touchPad" class="movePad" aria-label="移动">
+        <button data-move="KeyE" aria-label="上升">＋</button>
+        <button data-move="KeyQ" aria-label="下降">−</button>
+      </div>
+      <div id="worldHud"><span id="worldCoords"></span><span id="worldStats"></span></div>
+    </div>
+    <div class="worldHelp">
+      <span id="worldHint">拖动环视 · WASD 移动 · Q 降 E 升 · Shift 加速 · 滚轮推进 · 点击地图定位</span>
+      <label id="speedPicker">移速 <select id="flySpeed"><option value=".4">慢</option><option value="1" selected>标准</option><option value="2.5">快</option></select></label>
+    </div>
+  </section>
+  <section id="stage" hidden>
+    <div id="viewport">
+      <canvas id="scenery" width="1200" height="680" aria-hidden="true"></canvas>
+      <canvas id="modelCanvas" aria-label="三维模型，拖动旋转，滚轮缩放"></canvas>
+      <div id="modelMessage" role="status">正在读取模型…</div>
+      <div class="stageTitle"><span id="actorCode"></span><h2 id="actorName"></h2></div>
+      <button id="resetView" data-icon="reset">复位</button>
+    </div>
+    <div class="transport" role="group" aria-label="动作播放">
+      <button id="prevFrame" data-icon="prev" title="上一关键帧"></button>
+      <button id="motionPlay" data-icon="play" title="播放动作"></button>
+      <button id="nextFrame" data-icon="next" title="下一关键帧"></button>
+      <div class="scrubber">
+        <div><span id="frameLabel">正在加载</span><span id="clockLabel"></span></div>
+        <input type="range" id="motionSeek" min="0" max="1" step="any" value="0" aria-label="动作进度">
+      </div>
+      <button id="motionLoop" aria-pressed="true" data-icon="repeat" title="循环播放动作"></button>
+      <select id="motionSpeed" aria-label="动作倍速" title="动作倍速">
+        <option value=".25">0.25×</option><option value=".5">0.5×</option>
+        <option value=".75">0.75×</option><option value="1" selected>1×</option>
+        <option value="1.5">1.5×</option><option value="2">2×</option>
+      </select>
+    </div>
+    <div class="tools">
+      <button id="auto" aria-pressed="false" data-icon="rotate">自动旋转</button>
+      <button id="wire" aria-pressed="false" data-icon="cube">线框</button>
+      <button id="grid" aria-pressed="false" data-icon="grid">网格</button>
+      <button id="expand" data-icon="expand" title="全屏"></button>
+    </div>
+  </section>
+  <section id="inspector" hidden>
+    <div class="viewModes" role="group" aria-label="模型类型">
+      <button id="actorsMode" aria-pressed="true">角色动画</button>
+      <button id="polMode" aria-pressed="false">POL 模型</button>
+    </div>
+    <div id="actorPanel">
+      <input type="search" id="actorSearch" aria-label="搜索角色名或编号" placeholder="搜索角色名或编号">
+      <select id="actor" aria-label="角色目录"></select>
+      <small id="actorHint"></small>
+      <label id="viewerQuality" hidden>模型画质<select id="viewerModels" aria-label="查看器模型画质"></select></label>
+      <label>动作文件<select id="pose"></select></label>
+      <div id="actions" role="group" aria-label="常用动作"></div>
+      <div id="equipment" hidden>
+        <label>武器<select id="weapon"><option value="">不装备</option></select></label>
+        <small id="socketStatus"></small>
+        <label id="trailRow">剑光拖尾<select id="trail">
+          <option value="0">关闭</option><option value=".08">短 · 80 毫秒</option>
+          <option value=".12" selected>标准 · 120 毫秒</option><option value=".24">长 · 240 毫秒</option>
+        </select></label>
+      </div>
+    </div>
+    <div id="polPanel" hidden>
+      <input type="search" id="polSearch" placeholder="搜索路径或包名，回车打开首项" aria-label="搜索 POL">
+      <select id="polList" aria-label="POL 模型文件"></select>
+      <div class="polNav">
+        <button id="polPrev">上一个</button><span id="polCount"></span><button id="polNext">下一个</button>
+      </div>
+      <small id="polInfo" role="status"></small>
+    </div>
+    <dl id="stats"></dl>
+    <h3>材质贴图</h3>
+    <div id="maps"></div>
+    <p class="viewHint">拖动旋转 · 滚轮缩放 · 右键平移</p>
+  </section>
+  <section id="editor" aria-label="存档修改" hidden></section>
+  <section id="simulator" hidden>正在读取战斗数据…</section>
+</main>
+<dialog id="scenePacks" aria-labelledby="scenePackTitle">
+  <form method="dialog"><button title="关闭" data-icon="close"></button></form>
+  <h2 id="scenePackTitle">场景插件</h2>
+  <p><label><input type="checkbox" data-master> 启用场景增强</label></p>
+  <p>内置水面效果和远景分级。可导入本传水面配色与场景摆设，仅保存在当前浏览器，下次加载场景生效。</p>
+  <div data-rows></div>
+  <p><input type="file" data-file accept=".pal3pack,.json" aria-label="导入本传场景插件"></p>
+  <p role="status" data-notice>支持内嵌配置的 PAL3Pack v1 或 JSON 清单。</p>
+</dialog>
+<dialog id="picture">
+  <form method="dialog"><button title="关闭" data-icon="close"></button></form>
+  <h2>贴图预览</h2>
+  <p id="imagePath"></p>
+  <div id="imageFrame"><img id="original" alt="原始贴图"></div>
+  <p id="resolution"></p>
+</dialog>
+<dialog id="details">
+  <form method="dialog"><button title="关闭" data-icon="close"></button></form>
+  <h2>文件信息</h2><p id="path"></p><p id="sizes"></p><small>文件头预览 · 最多 64 字节</small>
+  <pre id="hex"></pre>
+  <button id="openAsset" hidden></button>
+</dialog>
+</html>
