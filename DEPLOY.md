@@ -1,4 +1,4 @@
-# PAL3Web v0.1.0 双平台部署
+# PAL3Web v0.1.1 双平台部署
 
 请在可写目录解压。原版游戏另放，选择本传的安装目录，保留 `basedata`、`scene`、`music`、`movie` 和 `snd`。启动器只读检查本传角色、渝州场景及音乐索引。出现缺失提示时检查路径、游戏版本与读取权限。
 
@@ -21,7 +21,7 @@ Windows 程序已在 Wine 隔离环境中运行，PowerShell 下载和校验单�
 准备 Bash、GNU coreutils、Docker Engine 与支持 `up --wait` 的 Compose 插件。以有 Docker 权限的普通用户操作，无需宿主机 Python。首次构建会从镜像仓库和 PyPI 下载文件。
 
 ```sh
-tar -xzf PAL3Web-v0.1.0-Linux-Docker.tar.gz
+tar -xzf PAL3Web-v0.1.1-Linux-Docker.tar.gz
 cd PAL3Web
 ./start.sh
 ./start.sh status
@@ -64,6 +64,8 @@ python3 -I -B pack.py --out ../artifacts
 
 ## 存档、升级和迁移
 
+v0.1.1 沿用 v0.1.0 的存档格式。切换版本后，在原地址保存当前进度再刷新页面，或点「存档后更新」。无需清理网站数据。
+
 进度保存在浏览器当前配置的本地存储中。协议、主机或端口变动都会切换来源，例如同一台机器的 `localhost` 和 `127.0.0.1` 使用不同存储。无痕模式结束、清理网站数据、浏览器回收存储可能造成进度丢失。更新程序、改访问范围或卸载前，先在原地址按[首页步骤](README.md)导出，保留独立副本。
 
 - 「全部导出」会汇总当前模式下可读取的记录。留意回退与跳过条数。如有需要，单独「导出备份」。有上次备份的栏位也可以预览后「恢复备份」。
@@ -83,6 +85,6 @@ python3 -I -B pack.py --out ../artifacts
 
 ## 校验与开发
 
-先确认源码或构建产物来自可信渠道。对照同一版本的 `SHA256SUMS.txt`，在 Windows PowerShell 运行 `Get-FileHash .\PAL3Web-v0.1.0-Windows-x64.zip -Algorithm SHA256`，或在 Linux 运行 `sha256sum PAL3Web-v0.1.0-Linux-Docker.tar.gz`。摘要可以发现文件变化，来源可信度需要另行确认。请勿以管理员身份运行不明启动器。
+先确认源码或构建产物来自可信渠道。对照同一版本的 `SHA256SUMS.txt`，在 Windows PowerShell 运行 `Get-FileHash .\PAL3Web-v0.1.1-Windows-x64.zip -Algorithm SHA256`，或在 Linux 运行 `sha256sum PAL3Web-v0.1.1-Linux-Docker.tar.gz`。摘要可以发现文件变化，来源可信度需要另行确认。请勿以管理员身份运行不明启动器。
 
 源码运行、测试与改动后的检查见[参与贡献](CONTRIBUTING.md)。如果只需要运行部署包，无需安装开发工具。

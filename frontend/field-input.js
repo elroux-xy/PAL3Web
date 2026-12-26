@@ -43,6 +43,27 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
   let distance=followDistance;
   function resetZoom() {distance=followDistance;}
   const pad=touchPad(document.getElementById("storyPad"),document.getElementById("storyPadMode"));
+  const sprint=document.getElementById("storySprint");
+  let sprinting=false;
+  // A second finger while steering (or a tap just after a two-finger
+  // gesture) may not generate a click. Handle touch releases exactly once.
+  sprint.onpointerup=e=>{
+    if (e.pointerType==="touch" && document.elementFromPoint(e.clientX,e.clientY)===sprint) toggleSprint();
+  };
+  sprint.addEventListener("touchend",e=>e.preventDefault(),{passive:false});
+  sprint.onclick=e=>{if (e.pointerType!=="touch") toggleSprint();};
+  function toggleSprint() {
+    if (sprint.hidden || !enabled()) return;
+    sprinting=!sprinting;
+    sprint.setAttribute("aria-pressed",String(sprinting));
+    sprint.textContent=sprinting?"行走":"奔跑";
+    sprint.title="切换到"+sprint.textContent;
+    canvas.focus({preventScroll:true});
+  }
+  function show(visible) {
+    pad.show(visible && !pointing());
+    if (sprint.hidden===visible) sprint.hidden=!visible;
+  }
   let pointer=null,suppress=false,lastTap=null,runKey=null;
   try {if (localStorage.getItem(preference)==="point") selector.value="point";} catch {}
   const pointing=()=>selector.value==="point";
@@ -50,7 +71,7 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
     if (pointer) suppress=true;
     pointer=lastTap=runKey=null;
     keys.clear();
-    pad.show(false);
+    show(false);
     wheel.reset();
   }
   selector.disabled=false;
@@ -130,6 +151,6 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
       steer(pointer.x,pointer.y);
     }
   }
-  const running=()=>!!runKey || keys.has("ShiftLeft") || keys.has("ShiftRight");
-  return {cancel,keys,keydown,running,pointing,tick,pad,resetZoom,zoom:()=>distance/followDistance};
+  const running=()=>sprinting || !!runKey || keys.has("ShiftLeft") || keys.has("ShiftRight");
+  return {cancel,show,keys,keydown,running,pointing,tick,pad,resetZoom,zoom:()=>distance/followDistance};
 }
