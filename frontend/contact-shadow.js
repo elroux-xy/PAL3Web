@@ -9,6 +9,7 @@ export function contactShadow(root,radius=24) {
     fragmentShader:`varying vec2 coord;
       void main(){gl_FragColor=vec4(0.,0.,0.,.53*(1.-smoothstep(.06,1.,length(coord))));}`
   }));
+  shadow.name="contactShadow";
   shadow.rotation.x=-Math.PI/2;
   shadow.position.y=.7;
   shadow.raycast=()=>{};

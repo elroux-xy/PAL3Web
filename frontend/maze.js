@@ -715,7 +715,7 @@ export function mechanisms(world,objects,state,camera,host) {
   }
   return {refreshFlowers:terrain,near,shell,canPush,contact,run,boatChest,routes,elevation,restorePlayer,lotusAt,landed,onDeck,touching,has:id=>entries.has(id),
     get movingPlatform() {
-      for (const id of pending) if ([5,7,22,23,29,33,38,39,40].includes(entries.get(id)?.kind)) return true;
+      for (const id of pending) if ([5,7,22,23,29,32,33,38,39,40].includes(entries.get(id)?.kind)) return true;
       return false;
     },
     tick(dt,active=true) {

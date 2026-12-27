@@ -19,20 +19,86 @@ export function trapContains(t,layer,p,jumps) {
 // using its own NAV origin. Two floors need not share a grid.
 const transports=new WeakMap();
 export async function transport(world,t,meshes,host,translate,started) {
-  const actor=host.player();
-  if(!actor || !host.current() || transports.get(actor)?.()) return;
-  const owner=()=>host.current() && host.player()===actor && host.level()===t.level;
+  const actor=host.player(),previous=transports.get(actor);
+  if(!actor || !host.current() || previous?.current()) return;
+  // A room change may reuse the same player before a cancelled tween resumes.
+  previous?.restore?.();
+  const owner={current:()=>transports.get(actor)===owner && host.current() &&
+    host.player()===actor && host.level()===t.level};
   transports.set(actor,owner);
   try {
-    return await move(world,t,meshes,host,translate,actor,started,()=>transports.get(actor)===owner && owner());
+    if (t.kind===32) return await flowerTrip(world,t,meshes,host,actor,owner);
+    return await move(world,t,meshes,host,translate,actor,started,owner.current);
   } finally {
-    if(transports.get(actor)===owner) transports.delete(actor);
+    if (transports.get(actor)===owner) {
+      owner.restore?.();
+      transports.delete(actor);
+    }
+  }
+}
+
+async function flowerTrip(world,t,meshes,host,actor,owner) {
+  const {tween}=host,layer=world.layers[t.level],[x,z,id]=t.params;
+  const obj=meshes.get(t.id),other=meshes.get(id);
+  const exit=world.mechanisms.objects.find(o=>o.id===id && o.kind===32);
+  const target=()=>safeLanding(layer,tilePoint(layer,[x,z]),p=>
+    inTrigger(t,layer,p) || inTrigger(exit,layer,p));
+  const ready=()=>owner.current() && t.active && exit.active && obj.visible && other.visible;
+  if (!obj || !other || !exit || !ready() || !target()) return;
+  const visible=actor.visible,scale=actor.scale.clone(),shadow=actor.getObjectByName("contactShadow");
+  const original=actor.position.clone(),grounded=shadow?.visible;
+  owner.restore=()=>{
+    actor.visible=visible;
+    actor.scale.copy(scale);
+    if (shadow) shadow.visible=grounded;
+  };
+  let landed=false;
+  // The 15 PAL3 flower meshes share the same open throat just behind
+  // the SCN pivot. The first CVD key snaps it shut in 1/12 s at 2x.
+  // Pull the body into the open flower before that key, not after it.
+  const throat=flower=>flower.localToWorld(new V(0,-18,-12));
+  const enter=throat(obj),leave=throat(other);
+  function pull(foot,mouth,f) {
+    if (!ready()) return;
+    const s=f*f*(3-2*f);
+    actor.position.lerpVectors(foot,mouth,s);
+    actor.position.y+=4*s*(1-s)*TILE;
+    actor.scale.copy(scale).multiplyScalar(1-.8*s*s);
+  }
+  try {
+    host.gait?.(false);
+    host.sound("wg008");
+    if (shadow) shadow.visible=false;
+    await tween(obj.userData.duration/4,f=>pull(original,enter,f),true);
+    if (!ready()) return;
+    actor.visible=false;
+    await tween(obj.userData.duration/4,f=>world.openDoor(t.id,f/2),true);
+    if (!ready()) return;
+    // Both field cameras follow the player root even while hidden.
+    // Cut to the paired flower before its reverse clip starts.
+    actor.position.copy(leave);
+    world.lens?.cut();
+    world.openDoor(id,.8);
+    await tween(other.userData.duration*.4,f=>world.openDoor(id,.8*(1-f)),true);
+    const point=ready() && target();
+    if (!point) return;
+    host.face(leave.clone().add(point).sub(other.position));
+    actor.visible=visible;
+    await tween(other.userData.duration/4,f=>pull(point,leave,1-f),true);
+    const end=ready() && target();
+    if (!end) return;
+    actor.position.copy(end);
+    landed=true;
+  } finally {
+    if (!landed && owner.current()) actor.position.copy(original);
+    world.openDoor(t.id,0);
+    world.openDoor(id,0);
   }
 }
 
 async function move(world,t,meshes,host,translate,actor,started,owns) {
   const {tween,script,sound}=host,obj=meshes.get(t.id);
-  const layer=world.layers[t.level],[x,z,id]=t.params;
+  const layer=world.layers[t.level],[x]=t.params;
   const current=()=>owns() && t.active;
   const original=actor.position.clone();
   if (t.kind===6) {
@@ -51,30 +117,6 @@ async function move(world,t,meshes,host,translate,actor,started,owns) {
     if (current()) await script(t.script);
     return;
   }
-  if (t.kind===32) {
-    const other=meshes.get(id);
-    const target=()=>safeLanding(layer,tilePoint(layer,[x,z]),p=>inTrigger(t,layer,p));
-    if (!other || !target()) return;
-    sound("wg008");
-    const visible=actor.visible;
-    try {
-      await tween(obj.userData.duration/4,f=>world.openDoor(t.id,f/2),true);
-      if (!current()) return;
-      actor.visible=false;
-      await tween(other.userData.duration/2,f=>world.openDoor(id,1-f),true);
-      const point=current() && target();
-      if (point) {
-        actor.position.copy(point);
-        host.face(point.clone().multiplyScalar(2).sub(other.position));
-      }
-    } finally {
-      actor.visible=visible;
-      world.openDoor(t.id,0);
-      world.openDoor(id,0);
-    }
-    return;
-  }
-
   // A slide may pass over void by design. Only commit after rechecking
   // the destination against live obstacles, even on a cross-floor lift.
   let landed=false;
