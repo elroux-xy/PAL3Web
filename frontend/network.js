@@ -160,11 +160,11 @@ export function jsonAsset(url,active=alive,block=true) {
 
 // Keep the image fast path. Only on failure use fetch to tell an access
 // challenge from a missing asset and to wait for a validated retry.
-export async function requiredTexture(loader,url,active=alive) {
+export async function requiredTexture(loader,url,active=alive,block=true) {
   try {return await loader.loadAsync(url);}
   catch {
     if (!active()) throw new DOMException("场景已切换","AbortError");
-    const data=await read(url,"image/",active,true);
+    const data=await read(url,"image/",active,block);
     const local=URL.createObjectURL(data);
     try {return await loader.loadAsync(local);}
     finally {URL.revokeObjectURL(local);}

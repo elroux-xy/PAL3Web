@@ -26,6 +26,40 @@ export function buildArena(groups,maps,atlas) {
   return arena;
 }
 
+// The battle owns these textures and releases them with the rest of the arena.
+// Only advance the diffuse slot. Lightmaps, UVs and cutouts stay untouched.
+export function arenaWater(root,groups,water,load) {
+  if (!water) return;
+  const {frames,first,interval,reverse,slot}=water;
+  const uniforms=root.children.flatMap((mesh,i)=>
+    groups[i].material===slot && mesh.material.uniforms ? [mesh.material.uniforms.base] : []);
+  if (!uniforms.length) return;
+  const count=frames.length,period=reverse?2*(count-1):count;
+  const ready=new Map([[first,uniforms[0].value]]);
+  const index=tick=>{
+    const i=(first+tick)%period;
+    return i<count?i:period-i;
+  };
+  let start,previous=-1,pending=0;
+  return now=>{
+    start??=now;
+    const tick=Math.floor(Math.max(0,now-start)/interval);
+    // Look ahead a few frames without delaying first paint or queuing the
+    // whole sequence on a slow connection. Ignore stale async completions.
+    for (let n=0;n<=3 && pending<3;n++) {
+      const i=index(tick+n);
+      if (ready.has(i)) continue;
+      ready.set(i,null);
+      pending++;
+      load(frames[i]).then(t=>ready.set(i,t),()=>{}).finally(()=>pending--);
+    }
+    const i=index(tick),map=ready.get(i);
+    if (!map || previous===i) return;
+    for (const uniform of uniforms) uniform.value=map;
+    previous=i;
+  };
+}
+
 // Geometry stays in GameBox world coordinates. Keep motion data and textures
 // per encounter, but give repeated enemies their own deformable meshes.
 export function createStage(api,canvas,catalog,swords,options,actors,banner,sounds) {
@@ -45,9 +79,9 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     if (!requests.has(path)) requests.set(path,options.preload?options.preload(path,()=>api(path,()=>!stopped)):api(path,()=>!stopped));
     return requests.get(path);
   }
-  function texture(path,kind) {
+  function texture(path,kind,block=true) {
     const key=kind+path;
-    if (!textures.has(key)) textures.set(key,requiredTexture(loader,path,()=>!stopped).then(t=>{
+    if (!textures.has(key)) textures.set(key,requiredTexture(loader,path,()=>!stopped,block).then(t=>{
       // The floor quad uses top-origin UVs like a POL surface. Flipping it
       // like an MV3 body places party members between adjacent glyphs.
       t.flipY=kind==="body";
@@ -61,7 +95,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     }));
     return textures.get(key);
   }
-  let backdrop,sceneCode=arena.code;
+  let backdrop,animateWater,sceneCode=arena.code;
   async function scenery(code=arena.code) {
     const path="combat/"+code;
     const data=await read(path);
@@ -71,6 +105,9 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     if (backdrop) backdrop.visible=false;
     sceneCode=code;
     backdrop=buildArena(data.groups,maps,atlas);
+    // The starting frame is already available. Extra frames must never
+    // suspend combat while offline or when a derivative cannot be decoded.
+    animateWater=arenaWater(backdrop,data.groups,data.water,id=>texture(url(id),"world",false));
     scene.add(backdrop);
   }
   function restingPose(a) {
@@ -300,6 +337,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     frame=requestAnimationFrame(draw);
     if (suspended) return;
     now=gameTime(now);
+    animateWater?.(now);
 
     // Resolve all positions first. A spell and a departure can share a frame.
     if (absolute) {

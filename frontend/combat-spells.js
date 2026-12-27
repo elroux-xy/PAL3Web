@@ -192,7 +192,7 @@ function surface(node,b,camera) {
 
 // The authored PAR curves control emission, lifespan, color and apparent
 // size. Generate births once so frame drops cannot change the particle count.
-function particles(node,b,camera,file,start,end,transformation=false) {
+function particles(node,b,camera,file,start,end,transformation=false,worldRoot=null) {
   const {curves,rows,cols,cycle,points,box,scope}=file;
   function sample(i,c,t) {
     const values=curves[i][c];
@@ -206,7 +206,7 @@ function particles(node,b,camera,file,start,end,transformation=false) {
   const ticks=Math.max(1,Math.round(cycle/.02));
   const cycles=Math.max(1,Math.ceil((end-start-.00001)/(.02*ticks)));
   let carry=0,last=end;
-  for (let i=0;i<cycles*ticks;i++) {
+  function emit(i) {
     const t=start+i*.02,phase=(i%ticks+1)/ticks;
     const range=i=>random(sample(i,0,phase),sample(i,1,phase));
     for (const u of live) if (u.until<=t) live.delete(u);
@@ -223,20 +223,28 @@ function particles(node,b,camera,file,start,end,transformation=false) {
       const position=points.length?new V(...points[Math.floor(Math.random()*points.length)]):
         new V(...[0,1,2].map(c=>random(box[c],box[c+3])));
       position.add(new V(...file.position));
+      // Persistent Space=0 emitters are direct children of the field scene.
+      // Remember their position at birth, not the position on the next draw.
+      if (worldRoot) position.multiplyScalar(node.size).add(worldRoot.position);
       // Each spark leaves the moving emitter at its birth position. Advance
       // its own velocity in world units so the spiral retains a trailing arc.
       if (transformation) position.add(state(node,t,true).position);
-      const velocity=new V(...scope.map((v,c)=>sample(4,c,phase)*speed+random(-v,v)*node.size));
+      const velocity=new V(...scope.map((v,c)=>sample(4,c,phase)*speed+random(-v,v)*(worldRoot?1:node.size)));
       const u={position,velocity,born:t,life,until:t+life,row:Math.floor(Math.random()*rows),elapsed:0,
         direction:file.spin[2] && Math.random()<.5?-1:1,angle:0};
       live.add(u);
-      units.push(u);
+      if (!worldRoot) units.push(u);
       last=Math.max(last,t+life);
     }
   }
-  b.reserve(Math.min(units.length,file.capacity));
+  if (!worldRoot) for (let i=0;i<cycles*ticks;i++) emit(i);
+  b.reserve(worldRoot?file.capacity:Math.min(units.length,file.capacity));
+  let next=0;
   return {end:last,draw(s,age){
-    for (const unit of units) {
+    // Long-lived world particles survive emitter cycle boundaries. Keep only
+    // the bounded live set. Battle groups still use their authored local clock.
+    if (worldRoot) while (next*.02<=age) emit(next++);
+    for (const unit of worldRoot?live:units) {
       const t=age+start-unit.born,p=t/unit.life;
       if (p<0 || age+start>=unit.until) continue;
       // Advance drag, gravity and angular speed together at the PAL3 tick.
@@ -254,7 +262,8 @@ function particles(node,b,camera,file,start,end,transformation=false) {
         unit.angle=(unit.angle+.02*(random(file.spin[0],file.spin[1])+sample(1,0,phase)))*unit.direction;
       }
       const pos=unit.position.clone().addScaledVector(unit.velocity,t-unit.elapsed);
-      if (!transformation) pos.multiplyScalar(s.scale.x).add(s.position);
+      if (worldRoot) pos.sub(worldRoot.position);
+      else if (!transformation) pos.multiplyScalar(s.scale.x).add(s.position);
       // The two temple controllers paint a luminous head and a spark trail.
       const r=Math.abs(sample(0,0,p)*s.scale.x)*(transformation?1:.5);
       const color=[0,1,2].map(i=>sample(3,i,p)/255);
@@ -273,6 +282,21 @@ export function fieldParticles(root,camera,{file,map,scale=20,size=1}) {
   b.allocate();
   const emitter={reserve(){},tile:b.tile};
   let layer,age=0;
+  if (file.space===0) {
+    const last=new V();
+    return dt=>{
+      if (!root.visible) {layer=null;return;}
+      // A warp (ten NAV tiles in a frame) must not leave a second halo behind.
+      if (!layer || last.distanceToSquared(root.position)>120**2) {
+        layer=particles({size},emitter,camera,file,0,0,false,root);
+        age=file.cycle;
+      }
+      last.copy(root.position);
+      age+=dt;
+      layer.draw(state,age);
+      b.flush();
+    };
+  }
   function restart() {
     layer=particles({size},emitter,camera,file,0,2*file.cycle);
     age=file.cycle;

@@ -5,6 +5,7 @@ Copyright © 2026 听剑阁项目贡献者。程序中有权许可的部分按 [
 ## 参考项目
 
 - [Pal3.Unity · 274c6ad6](https://github.com/0x7c13/Pal3.Unity/tree/274c6ad6c5bac26af474efcfcf70abb1a3858409) 的 [GPLv3 许可](https://github.com/0x7c13/Pal3.Unity/blob/274c6ad6c5bac26af474efcfcf70abb1a3858409/LICENSE)涉及程序代码。本项目参考其本传资源解析、存档结构、迷宫、御剑和音效行为，在 Python 与 JavaScript 中实现。
+- [Pal3.Unity v0.97 的 M10Timber](https://github.com/0x7c13/Pal3.Unity/blob/0d122080ab44d976942f2f4df3d2ff52f92d61b1/Assets/Scripts/Pal3.Game/Scene/M10Timber.cs) 提供古藤林装饰的摆放修正值。© 2026 Jiaqi (0x7c13) Liu，GPLv3。网页在 [forest.py](pal3/world/forest.py) 中按本传房间、网格和底高匹配并应用这些数据。
 - [地图定义](https://github.com/0x7c13/Pal3.Unity/blob/274c6ad6c5bac26af474efcfcf70abb1a3858409/Assets/Scripts/Pal3.Game/GameSystems/WorldMap/WorldMapDefinition.cs) 的 38 行本传区域数据对应 [travel.py](pal3/world/travel.py) 中的区域表。网页程序使用自身的地图坐标和交互逻辑。
 - [合成规则](https://github.com/0x7c13/Pal3.Unity/blob/274c6ad6c5bac26af474efcfcf70abb1a3858409/Assets/Scripts/Pal3.Game/GameSystems/Special/CraftingRules.cs) 的 8 组初始概率对应 [crafting.js](frontend/crafting.js)，两条材料补全规则用于 [game_data.py](pal3/game/game_data.py)。程序结合本机本传数据解析配方。
 - [PAL3patch · f2547be](https://github.com/zhangboyang/PAL3patch/tree/f2547be779af3636dc048fc9907662328fd8b2ff) 的开发笔记和实现用于核对原版行为。没有随附补丁程序或参考仓库。
@@ -51,6 +52,6 @@ Copyright © 2026 听剑阁项目贡献者。程序中有权许可的部分按 [
 
 Windows 在首次运行时从锁定的 imageio-ffmpeg wheel 校验并提取 FFmpeg 7.1，Linux 在本机构建时从对应 wheel 安装 FFmpeg 7.0.2。具体构建的许可、编解码库及配置请以该程序的 `-L`、`-version` 和 `-buildconf` 输出与相应上游声明为准。封装库的许可不覆盖 FFmpeg 二进制。
 
-两个部署包内均有本项目源码、[构建脚本](pack.py)、启动脚本及[重建说明](DEPLOY.md)。在[上游索引](upstream-sources.json)的 `sdists` 按包名和版本获取对应 PyPI 源码包，包括 Mutagen，用同条记录的 SHA-256 校验。锁定清单另列构建时使用的二进制包摘要。
+两个部署包内均有本项目源码、[构建脚本](pack.py)、启动脚本及[重建说明](CONTRIBUTING.md)。在[上游索引](upstream-sources.json)的 `sdists` 按包名和版本获取对应 PyPI 源码包，包括 Mutagen，用同条记录的 SHA-256 校验。锁定清单另列构建时使用的二进制包摘要。
 
 如要再分发，须核对具体版本及所有附带组件的许可、署名、修改说明和对应完整源码交付要求。上游链接与摘要仅用于追溯。对需要随发行提供的源码、构建资料与许可文本，应另行备齐并保持可获取。

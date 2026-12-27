@@ -702,15 +702,22 @@ export function mechanisms(world,objects,state,camera,host) {
     const boxes=[...bodies].filter(([t])=>t.kind===11 && t.level===level).map(([,b])=>b);
     if (boxes.length) recoverBoxContact(layer,p,boxes,original.get(layer));
   }
-  return {refreshFlowers:terrain,near,canPush,contact,run,boatChest,routes,elevation,restorePlayer,lotusAt,landed,onDeck,touching,has:id=>entries.has(id),tick(dt,active=true){
-    if(!active && standing?.kind===6 && (host.level()!==standing.level ||
-        !trapContains(standing,world.layers[standing.level],player().position,world.mechanisms?.jumpAreas??[]))) standing=null;
-    traps.tick(dt,active);
-    routes.tick(dt);
-    if ((bridge || room==="M24_3") && player()) elevation(player().position.y);
-    for (const [root,update] of fogs) if (root.visible) update(dt);
-  },save(id) {
-    const t=entries.get(id);
-    if (t) {remember(t);terrain();}
-  }};
+  return {refreshFlowers:terrain,near,canPush,contact,run,boatChest,routes,elevation,restorePlayer,lotusAt,landed,onDeck,touching,has:id=>entries.has(id),
+    get movingPlatform() {
+      for (const id of pending) if ([5,7,22,23,33,40].includes(entries.get(id)?.kind)) return true;
+      return false;
+    },
+    tick(dt,active=true) {
+      if(!active && standing?.kind===6 && (host.level()!==standing.level ||
+          !trapContains(standing,world.layers[standing.level],player().position,world.mechanisms?.jumpAreas??[]))) standing=null;
+      traps.tick(dt,active);
+      routes.tick(dt);
+      if ((bridge || room==="M24_3") && player()) elevation(player().position.y);
+      for (const [root,update] of fogs) if (root.visible) update(dt);
+    },
+    save(id) {
+      const t=entries.get(id);
+      if (t) {remember(t);terrain();}
+    }
+  };
 }

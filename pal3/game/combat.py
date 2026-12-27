@@ -95,6 +95,25 @@ def catalog(pack):
                 lineup=lineup, opening=opening, hud=hud, actions=actions, icons=icons, result=result, pack=pack.pack)
 
 
+def water_animation(pack, folder, maps):
+    # Only animate the sequence actually referenced by this POL. Z04/04A/07
+    # start at frame 30. Keep the original slot for the initial still.
+    for path, slot in maps.items():
+        directory, name = path.rsplit("/", 1)
+        if directory != folder or name.split(".")[0] not in ("w0001", "w0030"):
+            continue
+        config = f"{folder}/w00_cfg.txt"
+        count, ms = scenes.water_timing(pack.read(config) if config in pack.ids else b"")
+        frames = []
+        for i in range(1, count + 1):
+            frame = pack.texture(folder, f"w00{i:02}.tga")
+            if frame and frame.startswith(folder + "/"):
+                frames.append(pack.ids[frame])
+        if len(frames) > 1 and pack.ids[path] in frames:
+            return dict(slot=slot, frames=frames, first=frames.index(pack.ids[path]),
+                        interval=ms, reverse=len(frames) < count)
+
+
 def arena(pack, info):
     folder = info["path"].rsplit("/", 1)[0]
     data = pol.parse(pack.read(info["path"]), lighting=True)
@@ -104,4 +123,7 @@ def arena(pack, info):
         path = pack.texture(folder, part["material"])
         part["material"] = maps.setdefault(path, len(maps)) if path else -1
     data["maps"] = [pack.ids[path] for path in maps]
+    water = water_animation(pack, folder, maps)
+    if water:
+        data["water"] = water
     return pol.encode(data), webp

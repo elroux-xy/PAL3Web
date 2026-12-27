@@ -90,7 +90,7 @@ export async function previewModel(canvas,pack,kind,id,yaw=0,pitch=0,spin=false,
     clone.position.sub(bounds.getCenter(new THREE.Vector3()));
     pivot.add(clone);
     scene.add(pivot);
-    const {width,height}=canvas,aspect=width/height;
+    const aspect=canvas.width/canvas.height;
     pivot.rotation.set(pitch,yaw,0);
     pivot.updateMatrixWorld(true);
     const size=(model.clip?bounds.applyMatrix4(clone.matrixWorld):new THREE.Box3().setFromObject(pivot,true))
@@ -153,6 +153,7 @@ export async function previewModel(canvas,pack,kind,id,yaw=0,pitch=0,spin=false,
         else if (Number.isFinite(last)) pivot.rotation.y+=(now-last)*.0008;
       }
       last=now;
+      const {width,height}=canvas;
       // Once the sword settles only the sparks move. Avoid resizing the
       // shared WebGL buffer back and forth for the spinning crystal.
       if (stillFrame && motion.still) {
@@ -174,7 +175,7 @@ export async function previewModel(canvas,pack,kind,id,yaw=0,pitch=0,spin=false,
       if (blade) blade.draw(context,motion.seconds);
       canvas.dataset.model=String(id);
     }
-    if (blade) canvas.addEventListener("turnblade",()=>{
+    if (blade) for (const event of ["turnblade","resize"]) canvas.addEventListener(event,()=>{
       stillFrame=null;last=-Infinity;
       if (reduced) paint(performance.now());
     });

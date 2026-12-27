@@ -355,6 +355,16 @@ export function gameMenu(data,dialog,story) {
     const scale=Math.min(w/800,(h-height-(controls?6:0))/600);
     const center=top+(h-height)/2;
     book.style.transform="translate(-50%,-50%) scale("+scale+")";
+    // Only the purification preview can outgrow its 2x backing store.
+    const sword=book.querySelector("canvas.gBlade");
+    if (sword) {
+      const density=Math.min(5,Math.max(2,scale*devicePixelRatio));
+      const w=Math.ceil(184*density),h=Math.ceil(365*density);
+      if (sword.width!==w || sword.height!==h) {
+        sword.width=w;sword.height=h;
+        sword.dispatchEvent(new Event("resize"));
+      }
+    }
     book.style.left=left+w/2+"px";
     book.style.top=center+"px";
     if (controls) controls.style.top=center+300*scale+3+"px";

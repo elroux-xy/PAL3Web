@@ -1,6 +1,7 @@
 """PAL3 scene assembly. All references resolve inside indexed game archives."""
 from array import array
 from base64 import b64encode
+from functools import partial
 from math import ceil, isfinite, sqrt
 from struct import Struct, unpack_from
 
@@ -8,7 +9,7 @@ from PIL import Image
 
 from pal3.assets import cpk, mv3, pol, textures
 from pal3.game import spell_effects
-from pal3.world import maze, scene_effects, scene_npcs, scene_scripts
+from pal3.world import forest, maze, scene_effects, scene_npcs, scene_scripts
 from pal3.world.scene_motion import cvd
 
 HEADER = Struct("<4sHHIHI32s32s32siii")
@@ -239,7 +240,10 @@ def build(info, archive, base, journey=False):
     doors = {e["id"] for e in exits if e["door"]}
     path = info["path"]
     directory = path.rsplit("/",1)[0]
-    scene = pol.parse(archive.read(path), lighting=True, split_panels=True,
+    place = None
+    if info["city"] == "M10" and path.lower() == f"{directory}/{directory}.pol":
+        place = partial(forest.ground, directory)
+    scene = pol.parse(archive.read(path), lighting=True, split_panels=True, place=place,
                       align_roof=info["city"]=="M25" and path.lower()=="2/2.pol")
     scene["actorLights"] = actor_lights(archive,path)
     if not journey:

@@ -78,13 +78,13 @@ def manifest(root, game, packs, sounds):
     result = {
         "packs": tag(DATA, layout, sources), "pol": tag(DATA, layout, sources),
         "models": tag(DATA, base), "swords": tag(DATA, base),
-        "game": tag(world, "services-2"), "campaign": tag(world, "journey-6"), "scenes": tag(world, "pickup-labels-1"),
+        "game": tag(world, "services-2"), "campaign": tag(world, "journey-7"), "scenes": tag(world, "pickup-labels-1"),
         "campaign/events": tag(world, "services-1"),
         "campaign/favor": tag(world, "favor-1"),
         "story": tag(DATA, base, by_name.get("q01"), "emitter-positions-1"),
         "title/menu": tag(DATA, base), "title/ski": tag(world, "ski-bounds-1"), "title/cave": tag(world, "story-callbacks-1"),
-        "camp": tag(DATA, SCENE, base), "combat": tag(DATA, SCENE, base),
-        "combat/spells": tag(world, "journey-2"),
+        "camp": tag(DATA, SCENE, base), "combat": tag(DATA, SCENE, base, "water-1"),
+        "combat/spells": tag(world, "journey-3"),
         "tracks": tag(DATA, by_name.get("music"), fingerprint(root/"titles.json")),
     }
     for i, path in enumerate(packs):
@@ -109,6 +109,10 @@ def manifest(root, game, packs, sounds):
             version = tag(SCENE, "scn-audio-1", "actor-lights-1", "paired-panels-1", "yuzhou-shop-1" if name == "q01" else "scene-npc-patrol-3")
             if name in {"m02","q06","m15","m17","m19","m20","m23","q05","q11","q14"}:
                 version = tag(version, "field-mechanisms-1")
+            if name in {"m09", "m16", "m17", "m21"}:
+                version = tag(version, "fog-space-1")
+            if name == "m10":
+                version = tag(version, "forest-ground-1")
             if name in {"m01", "m06", "m09", "m10", "m17", "m19", "m20", "m24", "q10", "q11", "q13", "q14"}:
                 version = tag(version, "scene-surfaces-2")
             if name in {"m04", "m05"}:
