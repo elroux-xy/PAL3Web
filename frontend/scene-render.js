@@ -4,6 +4,7 @@ import {sceneRules} from "./scene-packs.js";
 import {snowScene,snowShader} from "./scene-snow.js";
 import {sceneWildlife} from "./scene-wildlife.js";
 import {sceneWoods,starSight} from "./scene-woods.js";
+import {cameraPlant} from "./plant-cards.js";
 import {scenePlants} from "./field-plants.js";
 import {plantBend} from "./plant-motion.js";
 import {sceneDetails} from "./scene-details.js";
@@ -375,6 +376,10 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
       layers[0].step=[46,44,43][Number(info.code)-1];
     // The M23/1 central ring is 28.385 GameBox units below its approach.
     if (info.city==="M23" && info.code==="1") layers[0].step=29;
+    // Both M23/2 tails rise from Y=148 into an upper NAV portal. Use
+    // SceneBase.DefaultWalkingStep (2.2 x 20) only at the two lower lips.
+    if (info.city==="M23" && info.code==="2")
+      layers[0].ramps=[[132,228,145,237],[252,63,265,73]];
     const models=new Map(), motions=new Map(), routes=[], props=[];
     const rules=sceneRules(info);
     const posesLOD=poseBudget(people,motions,rules.enabled);
@@ -529,7 +534,13 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
       }
     }
     const streams=[];
-    const obstacles=scene.children.filter(obj=>obj!==people);
+    const names=data.groups.map(g=>data.materials[g.material]?.path.split("/").pop().split(".")[0].toLowerCase()??"");
+    // Filter only the follow camera's static POL list. Keep solid terrain,
+    // dynamic objects and doors, including other alpha-tested surfaces.
+    const obstacles=scene.children.filter(obj=>obj!==people && obj!==main);
+    main.children.forEach((mesh,i)=>{
+      if (info.indoor || !cameraPlant(names[i],data.groups[i].blend)) obstacles.push(mesh);
+    });
     // Companion CVDs are world-space scenery. Keep them out of camera collision
     // and SCN switches, and advance all sections with one shared room clock.
     if (data.environment?.length) {
@@ -585,7 +596,6 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     rituals=sceneEffects(scene,data.effects,maps,key=>
       data.models[key] && build(data.models[key],maps,null,enabled),ambient);
     lights.bind(main);
-    const names=data.groups.map(g=>data.materials[g.material]?.path.split("/").pop().split(".")[0].toLowerCase()??"");
     if(rules.enabled && !info.indoor) {
       plants=scenePlants(info,scene,main,names,layers,data.plants,people,atlas,enabled);
       wildlife=sceneWildlife(info,scene,main,names,layers,people,waterMeshes,waterFX,plants);
