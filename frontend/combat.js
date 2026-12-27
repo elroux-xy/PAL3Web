@@ -160,6 +160,7 @@ export async function createSimulator(api) {
       shortcut,cancelRepeat,stopAuto,commitStrategy,sound:sounds.play,bag,reject});
     function reject(reason) {sounds.play("wa004");notify(reason);}
     function showBag() {
+      hud.inventoryChanged();
       const loot=[...(options.field?[]:bag.items)].map(([id,n])=>game.items[id].name+" ×"+n);
       if (bag.stolen) loot.unshift(bag.stolen+" 文");
       $("simBag").textContent=bag.money+" 文 · 蛊 "+bag.gu+(loot.length?"　已偷得 "+loot.join("、"):"");
