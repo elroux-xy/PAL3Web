@@ -9,8 +9,8 @@ export function openGraphics(parent) {
     <label>整体画质<select name="preset"><option value="original">原版</option><option value="light">轻量</option>
       <option value="enhanced">增强</option><option value="ultra">极致</option><option value="custom" disabled>自定义</option></select></label>
     <label>角色模型<select name="models"></select></label>
-    <label>地表与建筑材质<select name="surface"></select></label>
-    <label title="仅细化已核对的璧山、蜀山派外景">地形与建筑轮廓<select name="relief"></select></label>
+    <label title="按原版贴图与网格识别全地图的地表、建筑和植被">地表与建筑材质<select name="surface"></select></label>
+    <label title="只细化安全的内部折边，保留通行面、门洞和材质接缝">地形与建筑轮廓<select name="relief"></select></label>
     <label>动态景深<select name="depth"></select></label>
     <label>水面效果<select name="water"></select></label>
     <label>战斗与剧情特效<select name="spells"></select></label>

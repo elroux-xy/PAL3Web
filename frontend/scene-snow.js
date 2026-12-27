@@ -15,6 +15,8 @@ function weather({city,code}) {
 
 export function snowScene(info,scene,main,names,layers,people,motions,load) {
   const region=weather(info);
+  // Capture the actual POL shader before relief installs its picking proxy.
+  const terrain=main && {children:main.children.map(({geometry,material,visible})=>({geometry,material,visible}))};
   let actor,level,ground,tracks,flakes,ready,disposed=false,failed=false,script=null,automatic=true;
   const enhanced=()=>graphics("environment")==="enhanced";
   const falling=()=>script??(automatic && enhanced());
@@ -63,7 +65,7 @@ export function snowScene(info,scene,main,names,layers,people,motions,load) {
       }
       if(!ground) {
         tracks=snowTracks();
-        ground=snowGround(info.city,main,names,layers,tracks);
+        ground=snowGround(info.city,terrain,names,layers,tracks);
       }
       tracks.update(now,actor,level,people,motions,[8,3,0,0][quality],ground);
     },

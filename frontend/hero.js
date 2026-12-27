@@ -53,8 +53,6 @@ export async function loadHero(api,role="101") {
   shadow.position.y=.9;
   root.add(shadow);
   const anchor=new THREE.Vector3(),back=new THREE.Vector3();
-  const ray=new THREE.Raycaster(),hits=[];
-  const feet=new THREE.Vector3(),toCamera=new THREE.Vector3();
   let yaw=0,elevation=.34,distance=followDistance,action=0,elapsed=0,blend=1;
   function pose(next,dt,snap=false) {
     if (next!==action) {
@@ -91,42 +89,12 @@ export async function loadHero(api,role="101") {
     pose(0,0,true);
     return true;
   }
-  function follow(camera,obstacles) {
+  function follow(camera) {
+    // Keep the exact user orbit. Foreground walls are handled in the same
+    // field shader as the story camera, including while riding a platform.
     anchor.copy(root.position);anchor.y+=48;
-    // Include separate door and prop meshes. Raise the lens if there isn't
-    // enough room to frame the player between the camera and a wall.
-    function visible({object}) {
-      for (let n=object;n;n=n.parent) if (!n.visible) return false;
-      return true;
-    }
-    function clearance(angle) {
-      back.set(Math.sin(yaw)*Math.cos(angle),Math.sin(angle),Math.cos(yaw)*Math.cos(angle));
-      ray.set(anchor,back);ray.near=1;ray.far=distance;
-      hits.length=0;
-      ray.intersectObjects(obstacles,true,hits);
-      const first=hits.find(visible);
-      let length=first ? Math.max(5,first.distance-5) : distance;
-      if (length<97) return length;
-      // A low wall can obscure the legs even with a clear view of the head.
-      feet.copy(root.position);feet.y+=8;
-      toCamera.copy(anchor).addScaledVector(back,length).sub(feet);
-      ray.far=toCamera.length();
-      ray.set(feet,toCamera.normalize());
-      hits.length=0;
-      ray.intersectObjects(obstacles,true,hits);
-      // The foot ray can start inside the supporting shell. Only ignore
-      // close low hits on a deck. The eye ray still checks every obstacle.
-      const low=hits.find(hit=>visible(hit) && !(hit.object.parent?.userData.supportsPlayer &&
-        hit.point.y<=root.position.y+34 && hit.distance<90));
-      if (low) length=Math.max(5,length*low.distance/ray.far-5);
-      return length;
-    }
-    let angle=elevation,reach=clearance(angle);
-    while (reach<Math.min(distance,97) && angle<1.46) {
-      angle=Math.min(1.46,angle+.25);
-      reach=clearance(angle);
-    }
-    camera.position.copy(anchor).addScaledVector(back,reach);
+    back.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation));
+    camera.position.copy(anchor).addScaledVector(back,distance);
     camera.lookAt(anchor);
   }
   function update(layer,forward,right,running,dt,blocked,portal) {

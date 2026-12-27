@@ -38,11 +38,12 @@ export const surfaceShader=`
   uniform vec3 grain;
   uniform float detailLevel;
   vec3 detail(vec4 center,vec2 uv,vec3 point) {
+    if(detailLevel==0.) return center.rgb;
     vec2 size=vec2(textureSize(base,0));
     // Fade before oblique or minified texels become unstable in motion.
     float fade=(1.-smoothstep(.85,2.6,length(fwidth(uv)*size)))*
                (1.-smoothstep(240.,780.,distance(point,cameraPosition)));
-    if(detailLevel==0. || fade<=0.) return center.rgb;
+    if(fade<=0.) return center.rgb;
     vec2 stepUV=grain.xy/size;
     vec4 a=texture2D(base,uv+vec2(stepUV.x,0.)), b=texture2D(base,uv-vec2(stepUV.x,0.));
     vec4 c=texture2D(base,uv+vec2(0.,stepUV.y)), d=texture2D(base,uv-vec2(0.,stepUV.y));
@@ -52,40 +53,115 @@ export const surfaceShader=`
     return clamp(center.rgb*(1.+clamp(gain*1.8,-.14,.14)*grain.z*detailLevel*fade),0.,1.);
   }`;
 
-export function fieldSurfaces(main,info,names,revision,layers) {
-  const level={value:0},candidates=[];
-  const stats={groups:0,edges:0,bytes:0,hit:false};
+// Named samples override inference. Most retail rooms and dungeons instead
+// use opaque numeric atlases. Measure the mapped area of the POL batch:
+// many tiny triangles on a prop must not outweigh a broad wall or floor.
+const masonry=[1.12,1.12,.46],plaster=[1,1,.32],bamboo=[.78,1.38,.49];
+const kinds=new Map(Object.entries({rock,paving,earth,timber,leaf,tile,masonry,plaster,bamboo})
+  .map(([kind,weights])=>[weights,kind]));
+const natural=/^(rock|shi|shitou|yan|yashi|po|shan|shanya|shanpo|yanbi|hean)([-_ ]|\d|$)/;
+const building=/(minju|kezhan|fangjian|dadian|chengqiang|chenqiang|jianzhu|yaopu|jiudian|wujige|pailou|dianfang|xiaowu|dianpu|jitan|taizi|syaota)/;
+const fragile=/(qiao|tai?jie|louti|tizi|futi|teng|lian|men|chuang|shugan|shuzhi|shenzi|suodao|langan|jiazi|zhuzi|deng|shenxiang|guang|jiguan|longwei)/;
+const dynamic=/^(w\d{4}|\^|pobu|shui|water|river|sea|huoyan|rongyan|lava|yanwu|smoke|yun|sky|light|guang|yingzi|mofazhen|fazhen|huo[-_\d]|donghua|texanim|m26-0[156]$)/;
+
+function measured(geometry) {
+  const {index,attributes:{position,uv}}=geometry;
+  const p=position.array,t=uv.array,ids=index.array;
+  let area=0,large=0,floor=0,wall=0,repeat=0;
+  for(let i=0;i<ids.length;i+=3) {
+    const a=ids[i],b=ids[i+1],c=ids[i+2];
+    const x=p[b*3]-p[a*3],y=p[b*3+1]-p[a*3+1],z=p[b*3+2]-p[a*3+2];
+    const u=p[c*3]-p[a*3],v=p[c*3+1]-p[a*3+1],w=p[c*3+2]-p[a*3+2];
+    const ny=z*u-x*w,s=Math.sqrt((y*w-z*v)**2+ny*ny+(x*v-y*u)**2)/2;
+    area+=s;
+    if(s<125) continue;
+    const du=t[b*2]-t[a*2],dv=t[b*2+1]-t[a*2+1];
+    const dx=t[c*2]-t[a*2],dy=t[c*2+1]-t[a*2+1];
+    if(Math.abs(du*dy-dv*dx)<.0001) continue;
+    large+=s;
+    if(Math.max(Math.abs(du),Math.abs(dv),Math.abs(dx),Math.abs(dy))>1.01) repeat+=s;
+    if(Math.abs(ny)>1.72*s) floor+=s;
+    if(Math.abs(ny)<.48*s) wall+=s;
+  }
+  if(!(large>=2400 && large>=area*.54)) return;
+  return {floor:floor>large*.65,wall:wall>large*.65,tiled:repeat>large*.18,broad:large>=12000};
+}
+
+function classify(info,name,mesh,wood) {
+  if(!name || dynamic.test(name)) return;
+  const known=finish(info,name);
+  if(mesh.material.uniforms.cutout.value) {
+    if(known===leaf || wood || /^(kuoyeshu|ye(zi)?|shu|yinkesong|tieshu|songshu|zhuzi|zhuye|s[12])([-_]|\d|$)/.test(name)) return leaf;
+    return;
+  }
+  if(known) return known;
+  if(/^(qiaoban|muqiao|muban|mutou|shugan|mu|wood)([-_]|\d|$)/.test(name)) return timber;
+  if(/^(zhu|zhugan|zhulin|zhuzi)([-_]|\d|$)/.test(name)) return bamboo;
+  if(/^(lu|dalu|shilu|diban|dizhuan|taijie|dimian)([-_]|\d|$)/.test(name)) return paving;
+  if(/^(cao|caodi|di|ni|tu|tudi|tantu|shidi)([-_]|\d|$)/.test(name)) return earth;
+  if(natural.test(name)) return rock;
+  if(/^(wa|wading|wuyan|wuding|wuwa)([-_]|\d|$)/.test(name)) return tile;
+  if(/(chuang|men|huaping|biane|zhaopai|shuhua|deng|shenxiang|zihua|zhuo|yizi)/.test(name)) return;
+  const shape=measured(mesh.geometry);
+  if(!shape) return;
+  if(shape.floor) return info.indoor || !info.maze?paving:earth;
+  if(shape.wall) return info.indoor?plaster:masonry;
+  if(!shape.tiled && !shape.broad) return;
+  if(info.maze && !fragile.test(name)) return rock;
+  if(building.test(name)) return tile;
+  return plaster;
+}
+
+export function fieldSurfaces(main,info,names,revision,data) {
+  const level={value:0},candidates=new Map();
+  const stats={groups:0,kinds:{},candidates:0,edges:0,buildings:0,bytes:0,hit:false};
+  const {layers,exits,mechanisms}=data;
   main.children.forEach((mesh,i)=>{
-    const type=finish(info,names[i]),m=mesh.material;
-    if(!type || !m.uniforms?.base?.value || m.transparent || m.defines.PAL_WATER ||
-       m.defines.PAL_POND || m.uniforms.cutout.value && type!==leaf) return;
+    const m=mesh.material,group=data.groups[i],name=names[i].trim();
+    if(!m.uniforms?.base?.value || m.transparent || !mesh.visible || m.defines.PAL_WATER ||
+       m.defines.PAL_POND || data.water.includes(group.material) || data.materials[group.material]?.whiteDiffuse ||
+       !mesh.geometry.index || !mesh.geometry.attributes.uv) return;
+    const type=classify(info,name,mesh,group.wood);
+    if(!type) return;
     m.defines.PAL_SURFACE=1;
     m.uniforms.detailLevel=level;
     m.uniforms.grain={value:new T.Vector3(...type)};
-    const bishan=info.city==="M01" && (type===rock || /^m02_1_(22|47|52)$/.test(names[i]));
-    const shushan=info.city==="Q08" && /^(rock-02|dimian-2|dadian-[abf])$/.test(names[i]);
-    if((bishan || shushan) && m.side===T.DoubleSide) candidates.push(mesh);
+    // The progressive preview may already have compiled this material.
+    m.needsUpdate=true;
+    const key=kinds.get(type);
+    stats.kinds[key]=(stats.kinds[key]??0)+1;
     stats.groups++;
+    if(m.side!==T.DoubleSide || m.uniforms.cutout.value || group.wood || type===leaf ||
+       type===timber || type===bamboo || fragile.test(name)) return;
+    // Stronger curvature is reserved for natural folds. Only soften
+    // broad structural spans in buildings, never props or indoor furniture.
+    const land=type===rock || type===earth || info.maze && (type===paving || type===masonry) ||
+      info.city==="Q08" && name==="dimian-2";
+    if(!info.indoor && land) candidates.set(mesh,"land");
+    else if(type===tile || type===masonry || type===plaster || building.test(name)) candidates.set(mesh,"building");
   });
+  stats.candidates=candidates.size;
+  // Include successful bindings in the key in case a prior texture load failed.
+  const signature=main.children.map(m=>candidates.get(m)?.[0]??"-").join("");
   let mode="off",model;
   function dispose() {
     model?.dispose();
     model=null;
     mode="off";
-    Object.assign(stats,{edges:0,bytes:0,hit:false});
+    Object.assign(stats,{edges:0,buildings:0,bytes:0,hit:false});
   }
   function prepare(renderer) {
     const load=pressure(renderer),detail=graphics("surface"),quality=graphics("relief");
     level.value=detail==="off" || load>=3?0:detail==="light" || load>=1?.55:1;
-    const next=!candidates.length || quality==="off" || load>=2?"off":
+    const next=!candidates.size || quality==="off" || load>=2?"off":
       smallDevice || load>0?"light":quality;
     if(next===mode) return;
     dispose();
     mode=next;
     if(mode==="off") return;
     try {
-      model=terrainRelief(main,candidates,revision,mode,layers);
-      if(model) Object.assign(stats,{edges:model.edges,bytes:model.bytes,hit:model.hit});
+      model=terrainRelief(main,candidates,revision+"#"+signature,mode,{layers,exits,mechanisms});
+      if(model) Object.assign(stats,{edges:model.edges,buildings:model.buildings,bytes:model.bytes,hit:model.hit});
     } catch(error) {
       console.warn("地形细化不可用，沿用原网格",error);
     }
