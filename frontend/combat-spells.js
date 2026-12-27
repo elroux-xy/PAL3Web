@@ -542,8 +542,15 @@ export function spellEffects(scene,camera,catalog,read,texture,sounds,options={}
   }
   function spawn({groups,assets,textures,transformation,ability},origins,now,targets=[],cast) {
     const feedback=[];
-    for (const group of groups) {
-      const origin=origins[group.origin]??new V(...group.position);
+    for (let group of groups) {
+      let origin=origins[group.origin]??new V(...group.position);
+      // Only the three walk-on springs. Keep the SCE 142/144 height (including
+      // the cabin), but give the offset rings and columns one axis at the feet.
+      // Other cutscenes share 457 and must retain its authored offsets.
+      if (group.id===457 && origins.recovery) {
+        origin=new V(origins.recovery.x,origin.y,origins.recovery.z);
+        group={...group,nodes:group.nodes.map(n=>({...n,pos:[0,n.pos[1],0]}))};
+      }
       if(options.context==="story" && options.placed?.(group.id,origin)) continue;
       const plan=options.lights && accentPlan(options.context,ability,group);
       if(plan && targets.length){
