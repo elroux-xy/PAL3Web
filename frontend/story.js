@@ -2432,7 +2432,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         refreshTargets();
         return;
       }
-    } else if (!portalLock && portal>=0 && world.layers.length===2) {
+    } else if (portal>=0 && world.layers.length===2 &&
+        (!portalLock || mapKey==="m23_2" && requested===portal)) {
+      // Keep the automatic bounce guard. An explicit return click from
+      // the landing tile may cross back before the player has stepped off.
       const other=world.layers[1-level()],landing=other.portals?.[portal];
       if (landing) {
         const [a,b,c,d]=landing;
@@ -3025,9 +3028,9 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         return y===null?Infinity:Math.abs(point.y-y);
       };
       const other=world.layers[1-level()];
-      if (mapKey==="m11_1" && error(other)<Math.min(26,error(layer))) {
-        // A click across the stair must land on the selected island,
-        // even when two portals overlap on the current side.
+      if ((mapKey==="m11_1" || mapKey==="m23_2") && other && error(other)<Math.min(26,error(layer))) {
+        // Validate the far path first. The two M23/2 dragon backs are
+        // disconnected, and M11/1 has overlapping stairs on this side.
         nudge();
         for (const [i,rect] of other.portals.entries()) {
           if (!findPath(other,point,{rect},[],[])) continue;

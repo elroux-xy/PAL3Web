@@ -2,7 +2,7 @@ import {node,decorateFrame} from "./native-ui.js";
 import {fieldPanel} from "./field-panel.js";
 import {appraise} from "./appraisal.js";
 import {shop} from "./shop.js";
-import {TILE,RADIUS,terrain,sceneryStep} from "./navigation.js";
+import {TILE,RADIUS,terrain,sceneryStep,stepAt} from "./navigation.js";
 import {walkOff} from "./maze-jump.js";
 import {tilePoint} from "./exploration.js";
 
@@ -37,6 +37,7 @@ export {jumpLanding} from "./maze-jump.js";
 // Connect the two lips of a gap only within authored SCN jump regions.
 export function findPath(layer,p,request,people,jumps) {
   const {w,h,heights:H}=layer,step=request.step??layer.step??26;
+  const limit=(u,v)=>layer.ramps && request.step==null && !request.monster ? stepAt(layer,u,v) : step;
   const [sx,sy]=grid(layer,p),start=sx+w*sy;
   const blocked=new Set();
   for (const n of people) {
@@ -68,7 +69,7 @@ export function findPath(layer,p,request,people,jumps) {
     const line=[];
     for (let i=1;i<=n;i++) {
       const u=sx+Math.round(i*dx/n),v=sy+Math.round(i*dz/n);
-      if (pit(u,v) || !sceneryStep(layer,a+b*w,u+v*w) || !valid(u,v) || Math.abs(H[u+v*w]-H[a+b*w])>step ||
+      if (pit(u,v) || !sceneryStep(layer,a+b*w,u+v*w) || !valid(u,v) || Math.abs(H[u+v*w]-H[a+b*w])>limit(u,v) ||
           (a!==u && b!==v && !corner(a,b,u,v))) break;
       const point=tilePoint(layer,[u,v]);
       point.y=terrain(layer,point.x,point.z);
@@ -95,7 +96,7 @@ export function findPath(layer,p,request,people,jumps) {
     } else if (rect?inside(rect,a,b):Math.hypot(a-x,b-z)<=request.range) {end=j;break;}
     for (let u=-1;u<=1;u++) for (let v=-1;v<=1;v++) {
       const k=j+u+v*w;
-      if (prev[k]!==-1 || !sceneryStep(layer,j,k) || !valid(a+u,b+v) || Math.abs(H[k]-H[j])>step) continue;
+      if (prev[k]!==-1 || !sceneryStep(layer,j,k) || !valid(a+u,b+v) || Math.abs(H[k]-H[j])>limit(a+u,b+v)) continue;
       // An explicitly requested fall is a destination, never a through path.
       const trap=pit(a+u,b+v);
       if (trap && (!request.enterPit || trap.script!==request.enterPit)) continue;

@@ -14,6 +14,19 @@ for(const key of "Q01_B Q01_S Q01_X Q01_Y Q02_Q02 Q03_Q03 Q05_Q05 Q08_Q08 Q08_Q0
 
 export function herbNames(key) {return herbs[key]?.split(" ")??[];}
 
+// The original cutout cards still exist when wind replaces their drawing.
+// Keep their geometry for picking, but neither follow ray should hit the
+// invisible part of a flower, frond or patch of seaweed. Some story layouts
+// share the same POL without enabling the wind effect.
+const groundCover=new Set([
+  ...Object.values(herbs).flatMap(names=>names.split(" ")),
+  "cao-2","cao-a","gaocao","gaocao-2","dao","mogu",
+  "m02_1_01","m18-33","m18_2-15","m23-3-09","m23-5-04"
+]);
+export function cameraPlant(name,blend) {
+  return !!blend && groundCover.has(name);
+}
+
 // Keep the POL triangles used for picking intact. Add a bend row only
 // to paired, upright textured cards. Preserve all other faces verbatim,
 // including their UV seams, vertex colours and winding.

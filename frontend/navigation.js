@@ -2,6 +2,13 @@
 export const TILE=12, RADIUS=8;
 const BLOCK=-99999, STEP=26;
 
+// Per-tile limit shared by manual movement, footprint, slope and path search.
+export function stepAt(layer,u,v) {
+  if (layer.ramps) for (const [a,b,c,d] of layer.ramps)
+    if (u>=a && u<=c && v>=b && v<=d) return 44;
+  return layer.step??STEP;
+}
+
 function sample(layer,u,v) {
   if (u<0 || v<0 || u>=layer.w || v>=layer.h) return null;
   const y=layer.heights[v*layer.w+u];
@@ -18,10 +25,11 @@ export function terrain(layer,x,z) {
   if (base===null) return null;
   const u=(x-layer.x)/TILE-.5,v=(z-layer.z)/TILE-.5;
   const i=Math.floor(u),j=Math.floor(v);
+  const step=stepAt(layer,Math.floor(u+.5),Math.floor(v+.5));
   let weight=0,sum=0;
   for (let a=i;a<=i+1;a++) for (let b=j;b<=j+1;b++) {
     const h=sample(layer,a,b);
-    if (h===null || Math.abs(h-base)>(layer.step??STEP)) continue;
+    if (h===null || Math.abs(h-base)>step) continue;
     const w=(1-Math.abs(u-a))*(1-Math.abs(v-b));
     weight+=w;sum+=h*w;
   }
@@ -29,10 +37,10 @@ export function terrain(layer,x,z) {
 }
 
 export function fits(layer,x,z,y,from=null) {
-  const h=ground(layer,x,z);
-  if (h===null || Math.abs(h-y)>(layer.step??STEP)) return false;
-  // Test the footprint against the nearest point on each neighbouring tile.
   const u=x-layer.x,v=z-layer.z;
+  const i=Math.floor(u/TILE),j=Math.floor(v/TILE),h=sample(layer,i,j);
+  if (h===null || Math.abs(h-y)>stepAt(layer,i,j)) return false;
+  // Test the footprint against the nearest point on each neighbouring tile.
   // Portals can be a single row against a blocked edge. At the landing
   // centre the usual eight-unit footprint would already overlap that edge.
   const radius=layer.portals?.some(([a,b,c,d])=>u>=a*TILE && u<(c+1)*TILE &&
@@ -46,11 +54,12 @@ export function fits(layer,x,z,y,from=null) {
 }
 
 function clearanceSquared(layer,u,v,h,radius) {
+  const step=stepAt(layer,Math.floor(u/TILE),Math.floor(v/TILE));
   let closest=radius*radius;
   for (let i=Math.floor((u-radius)/TILE);i<=Math.floor((u+radius)/TILE);i++) {
     for (let j=Math.floor((v-radius)/TILE);j<=Math.floor((v+radius)/TILE);j++) {
       const d=sample(layer,i,j);
-      if (d!==null && Math.abs(h-d)<=(layer.step??STEP)) continue;
+      if (d!==null && Math.abs(h-d)<=step) continue;
       const a=Math.max(0,i*TILE-u,u-(i+1)*TILE);
       const b=Math.max(0,j*TILE-v,v-(j+1)*TILE);
       closest=Math.min(closest,a*a+b*b);
