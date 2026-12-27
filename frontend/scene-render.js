@@ -1,6 +1,11 @@
 import {requiredTexture} from "./network.js";
 import {textureLease,poseBudget,smallDevice} from "./scene-budget.js";
 import {sceneRules} from "./scene-packs.js";
+import {snowScene,snowShader} from "./scene-snow.js";
+import {sceneWildlife} from "./scene-wildlife.js";
+import {sceneWoods,starSight} from "./scene-woods.js";
+import {scenePlants} from "./field-plants.js";
+import {plantBend} from "./plant-motion.js";
 import {sceneDetails} from "./scene-details.js";
 import {sceneWater} from "./scene-water.js";
 import {scenery} from "./scenery.js";
@@ -10,6 +15,8 @@ import * as THREE from "three";
 import {skyFaces} from "./skybox.js";
 import {actorLight} from "./actor-light.js";
 import {actorMotion,contactProp,cvdMotion,patrol} from "./scene-motion.js";
+import {fieldLight,fillShader} from "./field-light.js";
+import {atmosphere} from "./field-atmosphere.js";
 import {sceneEffects} from "./scene-effects.js";
 import {unpack} from "./pol.js";
 
@@ -26,17 +33,39 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
       #ifdef PAL_WATER
         varying vec3 waterPoint;
       #endif
+      #ifdef PAL_HERB
+        ${plantBend}
+        attribute vec4 plantRoot;
+      #endif
+      #ifdef PAL_WOOD
+        uniform float woodClock;
+        attribute vec2 woodMotion;
+        varying float woodTint;
+      #endif
       attribute vec2 uvLight;
       #ifdef TINT
         attribute vec4 tint;
         varying vec4 vertexTint;
       #endif
       varying vec2 diffuseUV, lightUV;
-      #ifdef FIELD
+      #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR)
         varying vec3 worldPoint;
       #endif
       void main(){
         vec4 local=vec4(position,1.);
+        #ifdef PAL_WOOD
+          float breeze=sin(dot(position.xz,vec2(.007,.004))-woodClock*1.41);
+          float ripple=sin(dot(position,vec3(.041,.028,.013))-woodClock*2.24);
+          local.xz+=woodMotion.x*vec2(2.9*breeze+.75*ripple,1.28*breeze-.71*ripple);
+          local.y+=woodMotion.x*.68*ripple;
+          woodTint=woodMotion.y;
+        #endif
+        #ifdef PAL_HERB
+          if(plantRoot.w>0.) {
+            float weight=fract(plantRoot.w)>0. ? .28 : 1.;
+            local.xyz+=plantOffset(plantRoot.xyz,floor(plantRoot.w)-2.,weight);
+          }
+        #endif
         #ifdef USE_INSTANCING
           local=instanceMatrix*local;
         #endif
@@ -48,13 +77,25 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
         #endif
         diffuseUV=uv;
         lightUV=uvLight;
-        #ifdef FIELD
+        #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR)
           worldPoint=(modelMatrix*local).xyz;
         #endif
         gl_Position=projectionMatrix*modelViewMatrix*local;
       }`,
     fragmentShader:`
       uniform sampler2D base, light;
+      #ifdef PAL_SNOW
+        ${snowShader}
+      #endif
+      #ifdef PAL_POND
+        uniform float pondPhase,pondAmount;
+      #endif
+      #ifdef PAL_WOOD
+        varying float woodTint;
+      #endif
+      #ifdef PAL_STAR
+        ${starSight}
+      #endif
       uniform bool enabled, cutout;
       uniform float brightness;
       #ifdef TINT
@@ -63,7 +104,12 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
       varying vec2 diffuseUV, lightUV;
       #ifdef FIELD
         uniform vec4 cutaway;
+      #endif
+      #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR)
         varying vec3 worldPoint;
+      #endif
+      #ifdef PAL_FILL
+        ${fillShader}
       #endif
       void main(){
         #ifdef FIELD
@@ -81,16 +127,33 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
             }
           }
         #endif
-        vec4 tex=texture2D(base,diffuseUV);
+        #ifdef PAL_POND
+          vec2 ripple=vec2(sin(pondPhase+diffuseUV.y*17.),cos(pondPhase*.8+diffuseUV.x*19.));
+          vec4 tex=texture2D(base,diffuseUV+ripple*pondAmount);
+        #else
+          vec4 tex=texture2D(base,diffuseUV);
+        #endif
         if(cutout && tex.a<.45) discard;
+        #ifdef PAL_WOOD
+          tex.rgb*=woodTint;
+        #endif
+        #ifdef PAL_STAR
+          if(inSight(worldPoint)) discard;
+        #endif
         #ifdef TINT
           tex*=vertexTint;
+        #endif
+        #ifdef PAL_SNOW
+          tex.rgb=powder(tex.rgb,worldPoint);
         #endif
         #ifdef BAKED
           if(enabled) tex.rgb*=2.0*texture2D(light,lightUV).rgb;
         #endif
         #ifdef PAL_WATER
-          if(waterMode>.5) tex.rgb=shadeWater(tex.rgb);
+          if(waterMode>.5) tex.rgb=shadeWater(tex.rgb,diffuseUV);
+        #endif
+        #ifdef PAL_FILL
+          if(fillCount>0) tex.rgb+=localFill(worldPoint)*max(vec3(0.),1.-tex.rgb);
         #endif
         gl_FragColor=vec4(tex.rgb*brightness,1.);
         #ifdef SOFT_ALPHA
@@ -160,11 +223,17 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
   const maps=[],poses=new Map();
   const scene=new THREE.Scene(), people=new THREE.Group(), enabled={value:true};
   const lease=textureLease();
-  let atlas,placeholder,waterFX,details,disposed=false;
+  let atlas,placeholder,waterFX,details,ambient,rituals,snow,plants,woods,wildlife,disposed=false;
   function dispose() {
     if(disposed) return;
     disposed=true;
+    wildlife?.dispose();
+    woods?.dispose();
+    plants?.dispose();
     details?.dispose();
+    snow?.dispose();
+    rituals?.dispose();
+    ambient?.dispose();
     waterFX?.release();
     lease.release();
     placeholder?.dispose();
@@ -191,7 +260,9 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     if (model.status==="rejected") throw model.reason;
     if (light.status==="rejected") throw light.reason;
     let data=model.value;
-    const shadeActor=actorLight(info,data.actorLights,enabled);
+    const baseLight=actorLight(info,data.actorLights,enabled);
+    const lights=fieldLight(info,data.actorLights,enabled);
+    function shadeActor(actor) {baseLight(actor);lights.illuminate(actor);}
     // Indoor doorways open onto the clear colour behind the baked jambs.
     if (info.indoor && !info.sky) scene.background=new THREE.Color(0x000000);
     if (!info.sky && info.city==="Q14" && info.code==="Q14") scene.background=new THREE.Color(0x171329);
@@ -390,7 +461,11 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
         // Placed SCN props do not sample the room's baked night lightmap.
         const sword=info.city==="Q01" && info.code==="BN06A" && obj.key==="item/jt13/jt13.pol";
         const shade=info.night && obj.objectId!=null && obj.key!=="item/j07/j07.pol" && !sword ? .44 : 1;
-        instance=build(data.models[obj.key],maps,null,enabled,obj.door?cutaway:null,shade);
+        // The spinning star in both Yujian Hall layouts has a graded
+        // alpha channel. A foliage-style cutout punches through the disc.
+        const parts=data.models[obj.key],star=/^q04p?\/_01\.cvd$/.test(obj.key);
+        instance=build(star?parts.map(p=>p.blend===1?{...p,blend:0,vertexAlpha:true}:p):parts,
+          maps,null,enabled,obj.door?cutaway:null,shade);
         models.set(obj.key,instance);
       }
       instance.userData=obj;
@@ -453,6 +528,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
         });
       }
     }
+    const streams=[];
     const obstacles=scene.children.filter(obj=>obj!==people);
     // Companion CVDs are world-space scenery. Keep them out of camera collision
     // and SCN switches, and advance all sections with one shared room clock.
@@ -462,6 +538,8 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
       const clips=[];
       for (const [i,part] of data.environment.entries()) {
         const mesh=surface.children[i],mat=mesh.material;
+        const path=data.materials[part.material]?.path;
+        if(mat.uniforms?.base && /\/(?:pobu2?|shui 11|w0001)\.dds$/i.test(path)) streams.push(mesh);
         if (part.blend && mat.uniforms) {
           mat.uniforms.cutout.value=false;
           mat.defines.SOFT_ALPHA=1;
@@ -486,18 +564,39 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
       const base=node.material?.uniforms?.base;
       if (node.parent?.name!=="sceneCvd" && base?.value===firstFrame) {water.add(base);waterMeshes.push(node);}
     });
-    waterFX=sceneWater(scene,info,waterMeshes,rules.enabled?rules.water:null);
+    waterFX=sceneWater(scene,info,waterMeshes,rules.enabled?rules.water:null,streams);
     details=sceneDetails(scene,rules.details);
     const hull=data.hull && build(data.hull,maps,null,enabled);
     if(hull) {hull.visible=false;scene.add(hull);}
-    function prepareFrame(renderer,camera) {
+    function prepareFrame(renderer,camera,shade) {
       posesLOD.camera(camera);
-      details?.prepare(camera);
+      details?.prepare(camera,renderer);
+      snow?.prepare(renderer,camera,previous);
+      plants?.prepare(renderer,camera,previous);
+      woods?.prepare(renderer,camera,previous);
+      rituals.prepare(renderer,camera,previous);
+      ambient.prepare(renderer,camera,previous);
+      shade?.();
+      wildlife?.prepare(renderer,camera,previous);
       waterFX.prepare(renderer,camera);
     }
     const refreshScenery=scenery(info,layers,scene.children,data.exits??[]);
-    const effects=sceneEffects(scene,data.effects,maps,key=>
-      data.models[key] && build(data.models[key],maps,null,enabled));
+    ambient=atmosphere(scene,lights);
+    rituals=sceneEffects(scene,data.effects,maps,key=>
+      data.models[key] && build(data.models[key],maps,null,enabled),ambient);
+    lights.bind(main);
+    const names=data.groups.map(g=>data.materials[g.material]?.path.split("/").pop().split(".")[0].toLowerCase()??"");
+    if(rules.enabled && !info.indoor) {
+      plants=scenePlants(info,scene,main,names,layers,data.plants,people,atlas,enabled);
+      wildlife=sceneWildlife(info,scene,main,names,layers,people,waterMeshes,waterFX,plants);
+      woods=sceneWoods(info,scene,main,names,layers,data,people,atlas,enabled,waterMeshes);
+    }
+    if(data.winter) {
+      const {pack,texture}=data.winter;
+      const url=texture==null?null:assetURL("texture/"+pack+"/"+texture);
+      snow=snowScene(info,scene,main,names,layers,people,motions,()=>url &&
+        lease.acquire(url,()=>requiredTexture(loader,url,active,false)));
+    }
     function contacts(dt,layer,player) {
       for (const floor of layers) for (const prop of floor.contacts??[]) {
         if (floor===layer && player) prop.touch(player.x,player.y,player.z);
@@ -509,7 +608,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
       const dt=seconds-previous;
       previous=seconds;
       refreshScenery();
-      effects(seconds);
+      rituals.animate(seconds);
       if (people.visible) {
         if (dt>0) for (const actor of routes) {
           if (!actor.visible || actor.userData.scripted) continue;
@@ -536,7 +635,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     const stats=[data.faces.toLocaleString()+" 面",data.atlas.count.toLocaleString()+" 张光照图",
       (instances.filter(o=>!o.npc && !o.dormant).length)+" 件物件",people.children.length+" 个角色"];
     if (missing) stats.push(missing+" 项缺失");
-    const world={scene,main,obstacles,contacts,hull,hullBar:data.hullBar,prepareFrame,waterFX,poseStats:posesLOD.stats,npcInit:data.npcInit,camps:data.camps,mechanisms:data.mechanisms,bee:data.bee,earthOrb:data.earthOrb,treasures:data.treasures,pickups:data.pickups.map(t=>({...t,kind:24})),
+    const world={scene,main,ambient,lights,rituals,snow,plants,woods,wildlife,obstacles,contacts,hull,hullBar:data.hullBar,prepareFrame,waterFX,poseStats:posesLOD.stats,npcInit:data.npcInit,camps:data.camps,mechanisms:data.mechanisms,bee:data.bee,earthOrb:data.earthOrb,treasures:data.treasures,pickups:data.pickups.map(t=>({...t,kind:24})),
       shadeActor,ambientSounds:data.ambientSounds,
       fog:data.poisonFog && {file:data.poisonFog,map:maps[data.poisonFog.material]},openDoor,breakChest,playObject,exits:data.exits,info,people,layers,bounds,enabled,cutaway,dispose,animate,stats:stats.join(" · ")};
     data=null;

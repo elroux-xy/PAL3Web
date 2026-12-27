@@ -4,7 +4,7 @@ import {canCollect,giveSingle,grantItem} from "./field-rewards.js";
 import {changeFavor} from "./favor.js";
 import * as THREE from "three";
 import {damageTraps,inTrigger,trapContains,transport} from "./maze-traps.js";
-import {elevator,pedalStops,ride} from "./maze-platforms.js";
+import {boardStep,elevator,pedalStops,ride} from "./maze-platforms.js";
 import {ground,TILE,sceneryCell} from "./navigation.js";
 import {traversal,bodyBox} from "./maze-traversal.js";
 import {fieldParticles} from "./combat-spells.js";
@@ -69,9 +69,11 @@ export function mechanisms(world,objects,state,camera,host) {
       root.visible=t.active;
       world.scene.add(root);
       meshes.set(t.id,root);
+      world.ambient?.fog(root,world.fog.map);
       fogs.push([root,fieldParticles(root,camera,world.fog)]);
     }
     const obj=meshes.get(t.id),saved=records.get(key(t));
+    if(obj && [5,22,29,33,38,40].includes(t.kind)) obj.userData.supportsPlayer=true;
     if (t.kind===26 || t.kind===41) {
       if (t.kind===41) t.level=staticLayer(world.layers,t);
       const party=host.party();
@@ -363,7 +365,7 @@ export function mechanisms(world,objects,state,camera,host) {
     return [...entries.values()].find(t=>{
       if (!t.active || !t.times || t.level!==host.level()) return false;
       if (t.kind===6) return floor.trapAt(p)===t;
-      if ([32,35,39].includes(t.kind)) return inTrigger(t,floor,p);
+      if (t.recovery || [32,35,39].includes(t.kind)) return inTrigger(t,floor,p);
       if (t.kind===11) {
         const body=bodies.get(t);
         return body && body.local.distanceToPoint(p.clone().applyMatrix4(body.inverse))<17;
@@ -377,6 +379,11 @@ export function mechanisms(world,objects,state,camera,host) {
       return [5,29,33].includes(t.kind) && near(t,p) &&
         gap(p,t)<(t.kind===29?24:t.kind===5?(t.params[0]?85:34):22);
     });
+  }
+  const shells=[...entries.values()].filter(t=>t.kind===29);
+  function shell(p) {
+    return shells.find(t=>t.level===host.level() && (t.active || state.cleared.has(key(t))) &&
+      Math.abs(t.pos[1]-p.y)<34 && gap(p,t)<24);
   }
   // A positive overlay is a deck, bridge, box top or lift. Its NAV may
   // disappear with the next switch. Negative overlays are real obstacles.
@@ -587,7 +594,7 @@ export function mechanisms(world,objects,state,camera,host) {
         if (!(up?a:b)) return;
         const center=obj.position.clone();
         center.y=actor.position.y;
-        await translate(actor,center,actor.position.distanceTo(center)/90);
+        if(!await boardStep(host,translate,center)) return;
         const end=obj.position.clone();
         end.y+=up?200:-200;
         await translate(obj,end,3,[actor]);
@@ -607,10 +614,11 @@ export function mechanisms(world,objects,state,camera,host) {
         if (turtle && host.count()<a) return notify("重量不够");
         const center=obj.position.clone();
         center.y+=turtle?26:5;
-        if (!linked) await translate(actor,center,actor.position.distanceTo(center)/90);
+        if (!linked && !await boardStep(host,translate,center)) return;
         if (turtle) {
           sound("we026");
           await tween(obj.userData.duration??.6,f=>world.openDoor(id,f),true);
+          if(!host.current()) return;
           sound("wg005");
         } else if (t.sound) sound(t.sound);
         const end=obj.position.clone();
@@ -628,7 +636,10 @@ export function mechanisms(world,objects,state,camera,host) {
         const box=new THREE.Box3().setFromObject(obj),p=actor.position;
         const aboard=host.level()===t.level && Math.abs(p.y-t.pos[1])<40 &&
           p.x>=box.min.x && p.x<=box.max.x && p.z>=box.min.z && p.z<=box.max.z;
-        if (aboard) riders.push(actor);
+        if (aboard) {
+          host.gait?.(false);
+          riders.push(actor);
+        }
         const end=obj.position.clone();end.y=t.switched?t.origin[1]:a;
         await translate(obj,end,2.5,riders);
         if (!host.current()) return;
@@ -702,9 +713,9 @@ export function mechanisms(world,objects,state,camera,host) {
     const boxes=[...bodies].filter(([t])=>t.kind===11 && t.level===level).map(([,b])=>b);
     if (boxes.length) recoverBoxContact(layer,p,boxes,original.get(layer));
   }
-  return {refreshFlowers:terrain,near,canPush,contact,run,boatChest,routes,elevation,restorePlayer,lotusAt,landed,onDeck,touching,has:id=>entries.has(id),
+  return {refreshFlowers:terrain,near,shell,canPush,contact,run,boatChest,routes,elevation,restorePlayer,lotusAt,landed,onDeck,touching,has:id=>entries.has(id),
     get movingPlatform() {
-      for (const id of pending) if ([5,7,22,23,33,40].includes(entries.get(id)?.kind)) return true;
+      for (const id of pending) if ([5,7,22,23,29,33,38,39,40].includes(entries.get(id)?.kind)) return true;
       return false;
     },
     tick(dt,active=true) {

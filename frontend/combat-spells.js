@@ -1,4 +1,8 @@
 import {assetURL} from "./resources.js";
+import {battleStrikes} from "./combat-strikes.js";
+import {spellPaint} from "./spell-paint.js";
+import {accentPlan} from "./spell-accents.js";
+import {graphics} from "./graphics.js";
 import {effectTime} from "./combat-director.js";
 import * as THREE from "three";
 import {build} from "./scene-render.js";
@@ -9,16 +13,43 @@ const random=(lo,hi)=>lo+Math.random()*(hi-lo);
 
 // GameBox modulates the original texture bytes. All faces with a common
 // texture and blend mode share one draw call, including particle sprites.
-function batch(parent,map,additive,overlay) {
+function batch(parent,map,additive,overlay,ink=false) {
   const geometry=new THREE.BufferGeometry();
   const material=new THREE.ShaderMaterial({
     side:THREE.DoubleSide,transparent:true,depthWrite:false,depthTest:!overlay,
     blending:additive?THREE.AdditiveBlending:THREE.NormalBlending,
-    uniforms:{atlas:{value:map}},
+    defines:ink?{ACCENTS:1}:{},
+    uniforms:{atlas:{value:map},weight:{value:1}},
     vertexShader:`attribute vec4 tint; varying vec4 color4; varying vec2 tex;
-      void main(){color4=tint;tex=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      #ifdef ACCENTS
+        attribute float brush;
+        varying float style;
+      #endif
+      void main(){
+        #ifdef ACCENTS
+          style=brush;
+        #endif
+        color4=tint;tex=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
     fragmentShader:`uniform sampler2D atlas; varying vec4 color4; varying vec2 tex;
-      void main(){gl_FragColor=texture2D(atlas,tex)*color4;}`
+      uniform float weight;
+      #ifdef ACCENTS
+        varying float style;
+      #endif
+      void main(){
+        #ifdef ACCENTS
+          if(style>.5) {
+            vec2 p=tex*2.-1.;
+            float r=style>1.5 && style<2.5 ? length(p) : abs(p.x);
+            float soft=pow(max(0.,1.-r),2.);
+            float core=style>1.5 ? 0. : 1.-smoothstep(.02,.23,r);
+            gl_FragColor=vec4(mix(color4.rgb,vec3(.83,.95,1.),core),color4.a*soft);
+            return;
+          }
+        #endif
+        gl_FragColor=texture2D(atlas,tex)*color4;
+        gl_FragColor.a*=weight;
+      }`
   });
   material.forceSinglePass=true;
   const mesh=new THREE.Mesh(geometry,material);
@@ -28,7 +59,9 @@ function batch(parent,map,additive,overlay) {
   let count=0,capacity=0;
   function allocate() {
     capacity=Math.max(4,capacity);
-    for (const [name,size] of [["position",3],["uv",2],["tint",4]]) {
+    const layout=[["position",3],["uv",2],["tint",4]];
+    if(ink) layout.push(["brush",1]);
+    for (const [name,size] of layout) {
       const attr=new THREE.BufferAttribute(new Float32Array(4*capacity*size),size);
       attr.setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute(name,attr);
@@ -37,9 +70,10 @@ function batch(parent,map,additive,overlay) {
     for (let i=0;i<capacity*4;i+=4) indices.push(i,i+1,i+2,i,i+2,i+3);
     geometry.setIndex(indices);
   }
-  function quad(a,b,c,d,color,u=0,v=0,w=1,h=1) {
+  function quad(a,b,c,d,color,u=0,v=0,w=1,h=1,brush=0) {
     const {position,uv,tint}=geometry.attributes;
     const j=count++*4;
+    if(ink) geometry.attributes.brush.array.fill(brush,j,j+4);
     let k=j;
     for (const p of [a,b,c,d]) {
       position.setXYZ(k,p.x,p.y,p.z);
@@ -56,12 +90,21 @@ function batch(parent,map,additive,overlay) {
     d.copy(center).sub(right).add(up);
     quad(a,b,c,d,color,index%cols/cols,Math.floor(index/cols)/rows,1/cols,1/rows);
   }
-  return {quad,tile,allocate,reserve(n){capacity+=n;},flush(){
-    mesh.visible=count>0;
-    geometry.setDrawRange(0,count*6);
-    for (const attr of Object.values(geometry.attributes)) attr.needsUpdate=true;
-    count=0;
-  }};
+  return {quad,tile,allocate,reserve(n){capacity+=n;},
+    accent(a,b,c,d,color,brush){quad(a,b,c,d,color,0,0,1,1,brush);},
+    append(draw,ms) {
+      const native=count;
+      try {draw(this,ms);}
+      catch(error) {count=native;throw error;}
+    },
+    flush(weight=1){
+      material.uniforms.weight.value=weight;
+      mesh.visible=count>0;
+      geometry.setDrawRange(0,count*6);
+      for (const attr of Object.values(geometry.attributes)) attr.needsUpdate=true;
+      count=0;
+    }
+  };
 }
 
 function state(node,seconds,transformation) {
@@ -387,7 +430,8 @@ function objectModel(parent,node,file,textures,start) {
   };
 }
 
-function instance(group,assets,textures,origin,camera,transformation) {
+function instance(group,assets,textures,origin,camera,transformation,plan,options,paint) {
+  let ink=plan?.shared?paint:null,accent;
   const root=new THREE.Group(),batches=new Map();
   root.position.copy(origin);
   // Keep future subgroups and delayed sounds alive through a natural
@@ -404,17 +448,64 @@ function instance(group,assets,textures,origin,camera,transformation) {
     const thunderShards=group.id===416 && node.kind==="explosive";
     const id=file?.map??node.map,additive=!!file || node.additive || thunderShards;
     const key=[id,additive,node.overlay].join("/");
-    if (!batches.has(key)) batches.set(key,batch(root,textures.get(id),additive,node.overlay));
+    if (!batches.has(key)) batches.set(key,batch(root,textures.get(id),additive,node.overlay,node===plan?.layer));
     const b=batches.get(key);
+    if(node===plan?.layer) ink=b;
     if (file) return {node,start,...particles(node,b,camera,file,start,end,transformation)};
     return {node,start,end,draw:node.kind==="meteor"?meteor(node,b,camera):surface(node,b,camera)};
   });
+  if(ink) {
+    try {
+      accent=plan.draw(plan,root,camera,options.lights,options.renderer,state);
+      if(!plan.shared) ink.reserve(accent.capacity);
+    } catch(error) {console.warn("特效增强不可用，保留原版",group.id,error);}
+  }
   for (const b of batches.values()) b.allocate();
-  return {root,layers,batches,blockingUntil};
+  function retire() {accent?.dispose();accent=null;}
+  function compose(ms) {
+    let weight=1;
+    if(accent && (ms>=plan.end || graphics("spells")!=="enhanced" ||
+        plan.applied && !plan.applied.some(Boolean))) retire();
+    if(accent && ms>=plan.start) {
+      try {
+        ink.append(accent.draw,ms);
+        const fade=Math.min(1,(plan.end-ms)/220);
+        const ramp=plan.shared?Math.min(1,(ms-plan.start)/240):1;
+        weight=1-(1-plan.weight)*fade*ramp;
+      } catch(error) {
+        retire();
+        console.warn("特效增强中断，恢复原版",group.id,error);
+      }
+    }
+    for(const b of batches.values()) b.flush(weight);
+    return !!accent;
+  }
+  return {root,layers,compose,retire,blockingUntil};
 }
 
-export function spellEffects(scene,camera,catalog,read,texture,sounds) {
+// SCN +4 uses the same FlexEff nodes as SCE 143, but its clock repeats
+// until the object is disabled. Reuse the geometry across every cycle.
+export function attachedEffect(root,group,maps) {
+  const camera={position:new V(),quaternion:new THREE.Quaternion()};
+  const textures=new Map(group.nodes.map(n=>[n.map,maps[n.map]]));
+  const job=instance(group,{},textures,new V(),camera,false,null,{},null);
+  root.add(job.root);
+  return (view,ms,visible)=>{
+    job.root.visible=visible;
+    if(!visible) return;
+    camera.quaternion.copy(view.quaternion);
+    camera.position.copy(view.position).sub(root.position);
+    const t=ms/1000;
+    for(const {node,start,end,draw} of job.layers)
+      if(t>=start && t<end) draw(state(node,t),t-start);
+    job.compose(ms);
+  };
+}
+
+export function spellEffects(scene,camera,catalog,read,texture,sounds,options={}) {
   const active=new Set(),cache=new Map();
+  const paint=options.lights && ["battle","story"].includes(options.context)?spellPaint(scene,camera):null;
+  const strikes=paint && options.context==="battle" && options.views?battleStrikes(paint,camera,options):null;
   async function load(id) {
     const {groups,assets}=await read("combat/spells/"+id);
     const keys=[],maps=new Map();
@@ -430,7 +521,7 @@ export function spellEffects(scene,camera,catalog,read,texture,sounds) {
       const t=await texture(assetURL("texture/"+catalog.pack+"/"+key),kind);
       textures.set(key,t);
     })]);
-    return {groups,assets,textures,transformation:id===-255 || id===-468};
+    return {groups,assets,textures,ability:id>0 || options.context==="battle"?id:undefined,transformation:id===-255 || id===-468};
   }
   function prepare(id) {
     // No linked group for these actions.
@@ -442,27 +533,51 @@ export function spellEffects(scene,camera,catalog,read,texture,sounds) {
     const {x,z}=catalog.lineup.ally,[ex,ez]=catalog.positions[10];
     return ally?new V(x,0,z):new V(ex,0,ez);
   }
-  function start(data,source,targets,all,now) {
+  function start(data,source,targets,all,now,cmd) {
     if (!data || !targets.length) return;
     const first=targets[0],targetCenter=center(first.ally);
     const origins={sourceCenter:center(source.ally),targetCenter,
       source:new V(source.x,0,source.z),target:all?targetCenter:new V(first.x,0,first.z)};
-    spawn(data,origins,now);
+    return spawn(data,origins,now,targets,{source,cmd,views:options.views});
   }
-  function spawn({groups,assets,textures,transformation},origins,now) {
+  function spawn({groups,assets,textures,transformation,ability},origins,now,targets=[],cast) {
+    const feedback=[];
     for (const group of groups) {
       const origin=origins[group.origin]??new V(...group.position);
-      const job=instance(group,assets,textures,origin,camera,transformation);
+      if(options.context==="story" && options.placed?.(group.id,origin)) continue;
+      const plan=options.lights && accentPlan(options.context,ability,group);
+      if(plan && targets.length){
+        plan.targets=targets;
+        plan.cast=cast;
+        plan.center=targets.length===1?new V(targets[0].x,0,targets[0].z):origins.targetCenter;
+        // Each activation owns its results, even for simultaneous casts
+        // sharing a cached program. Never perform another success roll.
+        feedback.push(results=>{
+          plan.applied=targets.map((_,i)=>{
+            const hit=results[i];
+            if(!hit || hit.shielded) return false;
+            if(plan.motif==="revive") return !!hit.revived;
+            if(["poison","boost","shield","weaken","cleanse"].includes(plan.motif))
+              return !!hit.status;
+            return !!(hit.amount || hit.heal || hit.revived || hit.status);
+          });
+        });
+      }
+      const job=instance(group,assets,textures,origin,camera,transformation,plan,options,paint);
       scene.add(job.root);
       active.add({...job,start:now,groups,cues:group.sounds,cursor:0});
     }
+    if(feedback.length) return results=>{for(const apply of feedback) apply(results);};
   }
   function remove(job) {
+    job.retire();
     active.delete(job);
     scene.remove(job.root);
     job.root.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
   }
   function update(now,only) {
+    // During absolute sword actions unrelated spell clocks are frozen.
+    paint?.begin();
     for (const job of active) {
       if (only && only!==job.groups) continue;
       const ms=effectTime(job.groups,now-job.start),t=ms/1000;
@@ -473,12 +588,18 @@ export function spellEffects(scene,camera,catalog,read,texture,sounds) {
         if (t>=start && t<end) draw(state(node,t),t-start);
         else if (node.kind==="model") draw(null);
       }
-      if (!alive) remove(job);
-      else for (const b of job.batches.values()) b.flush();
+      const tail=job.compose(ms);
+      if (!alive && !tail) remove(job);
     }
+    if(!only) strikes?.draw(now);
+    paint?.flush();
   }
-  return {prepare,start,spawn,update,
-    resume(only,delay){for (const job of active) if (job.groups!==only) job.start+=delay;},
+  return {prepare,start,spawn,update,strikes,
+    resume(only,delay){
+      strikes?.resume(delay);
+      for (const job of active) if (job.groups!==only) job.start+=delay;
+    },
     blocking(now){return [...active].some(job=>effectTime(job.groups,now-job.start)<job.blockingUntil);},
-    clear(){for (const job of active) remove(job);}};
+    clear(){strikes?.clear();for (const job of active) remove(job);paint?.begin();paint?.flush();},
+    dispose(){for(const job of active) remove(job);strikes?.clear();paint?.dispose();}};
 }

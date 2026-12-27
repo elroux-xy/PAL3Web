@@ -9,6 +9,7 @@ import {renderScale} from "./render-scale.js";
 import {iphone} from "./touch-pad.js";
 import {assetURL,playMovie} from "./resources.js";
 import {movieBackdrop} from "./fullscreen.js";
+import {hasModels} from "./graphics.js";
 import {hdModels,modelSelector} from "./model-quality.js";
 import {actorShadows} from "./hd-light.js";
 import {restoreFlight} from "./flight-progress.js";
@@ -77,7 +78,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   const poem=$("poem");
   const columnPixels=42,columnSeconds=2,holdSeconds=5,fadeSeconds=3;
   const renderer=new THREE.WebGLRenderer({canvas,antialias:!iphone});
-  const scale=renderScale(renderer,1.75);
+  const scale=renderScale(renderer,1.75,true);
   const camera=new THREE.PerspectiveCamera(18.2,1,1,10000);
   camera.rotation.order="YXZ";
   const [data,catalog,resources,game]=await Promise.all([api("story"),api("scenes"),api("campaign"),
@@ -101,8 +102,13 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   const actors=await cast(api,data,id=>game.items[state?.members[id]?.equipment[0]]);
   const sceneCast=new Map();
   let followSnow=false,snowfall;
-  async function showSnow(active) {
+  async function showSnow(active,restore=false) {
     const owner=world;
+    if(owner.snow){
+      const fx=await owner.snow.control(active,restore);
+      if(world===owner) snowfall=fx;
+      return;
+    }
     if (!active) {
       if (snowfall) snowfall.root.visible=false;
       return;
@@ -287,7 +293,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     else setCamera(roomCamera);
   }
   function render() {
-    if (!world || !box.clientWidth) return;
+    if (!world || fighting || !box.clientWidth) return;
     // Only scale the field view. SCE camera commands and saves own shot.length.
     // A mechanism locks input, but a following camera still owns the user's
     // zoom. Explicit SCE shots and actor close-ups keep their authored lens.
@@ -316,9 +322,14 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       camera.position.x+=shake*Math.sin(elapsed*89);
       camera.position.y+=shake*Math.cos(elapsed*114);
     }
-    for (const actor of actors.values()) if (actor.root.visible) world.shadeActor(actor);
-    snowfall?.update(camera,elapsed);
-    world.prepareFrame(renderer,camera);
+    if(!world.snow) snowfall?.update(camera,elapsed);
+    world.wildlife?.conditions(free(),!!snowfall?.root.visible);
+    world.woods?.follow(follow?player?.root:null);
+    world.plants?.follow(!jumping && !maze?.movingPlatform?player?.root:null,level());
+    world.snow?.follow(!jumping && !maze?.movingPlatform?player:null,level());
+    world.prepareFrame(renderer,camera,()=>{
+      for (const actor of actors.values()) if (actor.root.visible) world.shadeActor(actor);
+    });
     showHull(world,steering()?.pilot,camera);
     if(hdModels) actorShadows(renderer,world.scene,camera);
     if (items) items.draw(renderer,camera,player?.root);
@@ -449,19 +460,22 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     clearActors();
     sceneCast.clear();
     followSnow=false;
-    fieldFx?.clear();fxTarget=null;
+    fieldFx?.dispose();fieldFx=null;fxTarget=null;
     waterMagic=null; // The old scene disposes its particle batch.
     items?.dispose();
     stealth.leave();
-    snowfall?.dispose();
+    if(!world?.snow) snowfall?.dispose();
     snowfall=null;
     world?.dispose();
     items=fieldItems(api,game,box,next,sounds,feedback.notify);
-    fieldFx=spellEffects(next.scene,camera,game,api,fxTexture,{prepare:()=>{},play:sounds.play});
+    fieldFx=spellEffects(next.scene,camera,game,api,fxTexture,{prepare:()=>{},play:sounds.play},
+      {context:"story",lights:next.lights,renderer,placed:next.rituals.owns});
+    next.rituals.play=sounds.play;
     sounds.reset({sceneChange:true});
     sounds.pause(paused || hidden);
     standingOn=null;
-    world=next;world.exits=stageExits(world.exits,stage(),state);layer=world.layers[0];code=name.toLowerCase();toggles.clear();
+    world=next;world.snow?.story();
+    world.exits=stageExits(world.exits,stage(),state);layer=world.layers[0];code=name.toLowerCase();toggles.clear();
     world.layers.forEach((l,i)=>l.jumpZones=jumpZones(world,i));
     world.animate(elapsed,null,true);
     exhibit(world,game,state);
@@ -539,6 +553,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     };
     world.motion=motion;
     maze=world.mechanisms ? mechanisms(world,entries,state,camera,{
+      gait:walking=>{
+        const action=walking?"c02":"c01";
+        if(player.action!==action) player.play(action);
+      },
       ...motion,restoring,level,layer:i=>{layer=world.layers[i]??layer;},
       role:playerRole,react:()=>player.play("z05",1),count:()=>state.party.length,tween,game,party:()=>state,
       notify:feedback.notify,sound:name=>sounds.play(name),damage:n=>items.damage(n,player.root.position,camera),
@@ -1084,11 +1102,11 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 148:if (sceneEffects.has(x)) fieldFx.prepare(-x);break;
       case 144:fxTarget=actor(x)?.root;break;
       case 143:{
-        const fx=fieldFx,anchor=fxTarget??player.root;
+        const fx=fieldFx,owner=vm,position=(fxTarget??player.root).position.clone();
         fxTarget=null;
         if (!sceneEffects.has(x)) throw Error("未支持的场景特效 "+x);
         return fx.prepare(-x).then(data=>{
-          if (data && fx===fieldFx) fx.spawn(data,{source:anchor.position.clone()},elapsed*1000);
+          if (data && fx===fieldFx && owner===vm && !owner.cancelled) fx.spawn(data,{source:position},elapsed*1000);
         });
       }
       case 44:case 202:{
@@ -1176,7 +1194,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 67:avatar=args;break;
       case 68:
         if (cityId==="q04" && vm.script===1407 || cityId==="m08" && vm.script===1002 ||
-            cityId==="q10" && vm.script===1403 || cityId==="m17" && [500,501,1003].includes(vm.script)) feedback.notify(x);
+            (cityId==="q10" || mapKey==="q17_n02") && vm.script===1403 || cityId==="m17" && [500,501,1003].includes(vm.script)) feedback.notify(x);
         else $("storyStage").textContent=x;
         break;
       case 69:case 70:case 81:case 91:{
@@ -1207,7 +1225,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (trigger?.kind===24) {
           (state.pickupFlags??=new Map()).set(keyFor(trigger),!!y);
           if (prop) prop.visible=available(state,keyFor(trigger),trigger) && !antique(trigger);
-        } else if (prop) prop.visible=!!y;
+        } else if (prop) {
+          if(y && !prop.visible) world.rituals.activate(prop);
+          prop.visible=!!y;
+        }
         maze?.save(x);
         break;
       }
@@ -2318,6 +2339,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   async function runBattle(foes,orientation,script) {
     const arena=battleArena();
     controls.cancel();
+    world?.waterFX.release();
     fighting=true;
     $("story").classList.add("fighting");
     sounds.pause(true);
@@ -2365,10 +2387,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     }
     if (direct(t) && maze?.near(t)) {
       const owner=maze;
-      if (t.kind===29) {
-        standingOn=t;
-        player.root.position.y=t.pos[1]+26;
-      }
+      if (t.kind===29) standingOn=t;
       return trigger(null,()=>owner.run(t.id,false,guided && mapKey==="m23_5"));
     }
     // The cabin shop is a scripted SCN switch outside a maze.
@@ -2397,10 +2416,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     });
   }
   let standingOn;
-  function onPlate(t) {
-    const p=player.root.position;
-    return Math.abs(t.pos[1]-p.y)<34 && Math.hypot(t.pos[0]-p.x,t.pos[2]-p.z)<24;
-  }
   function enemyReach(n,radius,p=player.root.position) {
     return n.visible && n.userData.hostile && n.userData.level===level() && dist(p,n.position)<=radius &&
       Math.abs(n.position.y-p.y)<35 && !!monsterRoute(layer,n.position,p,true);
@@ -2435,7 +2450,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     }
     box.dataset.tile=[u,v,level()].join(",");
     // The shell remains solid after it has dropped and stopped being a target.
-    const plate=entries.find(t=>t.kind===29 && t.level===level() && (t.active || state.cleared.has(keyFor(t))) && onPlate(t));
+    const plate=maze?.shell(p);
     if (standingOn && !plate) {
       p.y=ground(layer,p.x,p.z)??p.y;
       standingOn=null;
@@ -2654,6 +2669,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   function reset() {
     recording=false;nextCapture=0;recordError=false;
+    fieldFx?.dispose();fieldFx=null;fxTarget=null;
     showNotice("save",null);
     worldTurn.set(0,0,0);
     canvas.style.filter="";
@@ -3122,7 +3138,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     wheel.update();
     // A background tab may have had no animation frames for minutes.
     if (!hidden) last=performance.now();
-    if (hidden) {adjacent.cancel();world?.waterFX.release();stealth.hide();}
+    if (hidden) {scale.reset();adjacent.cancel();world?.waterFX.release();stealth.hide();}
     if (suspended || $("story").hidden) {firstBattle.cancel();preparedWorld=null;}
     if (started) audio.loop=true;
     controls.cancel();hud.invalidate();
@@ -3241,7 +3257,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   models.addEventListener("change",()=>{if(started) canvas.focus({preventScroll:true});});
   changeModels();
   await preview();
-  models.disabled=false;
+  models.disabled=!hasModels();
   requestAnimationFrame(frame);
   if (game.error) {
     status.textContent="菜单资源读取失败 · "+game.error;
@@ -3371,7 +3387,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         await load(scene.city??"q01",scene.code,true);
         if (stage()===110800) dispatch(141,[1]);
         layer=world.layers[scene.level??0]??world.layers[0];
-        if (scene.snow!=null) await showSnow(scene.snow);
+        if (scene.snow!=null) await showSnow(scene.snow,true);
         for (const [id,visible] of scene.arcHeld??[]) {
           const n=npc(id);
           if (n) n.visible=visible;

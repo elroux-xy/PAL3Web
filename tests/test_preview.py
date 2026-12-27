@@ -30,6 +30,16 @@ class PreviewTests(unittest.TestCase):
         for icon in json.loads((root / "app.webmanifest").read_text("utf8"))["icons"]:
             self.assertTrue((root / icon["src"].lstrip("/")).is_file())
 
+    def test_guide(self):
+        import pack
+        guide = pack.packaged({"DEPLOY.md": (Path(server.ROOT) / "DEPLOY.md").read_bytes()})
+        text = guide["游玩说明.txt"].decode("utf-8-sig")
+        self.assertLess(text.index("全新部署"), text.index("导入高精度模型包"))
+        self.assertLess(text.index("导入高精度模型包"), text.index("旧版更新"))
+        self.assertIn("设置 → 高清资源包", text)
+        self.assertIn("全部导出", text)
+        self.assertNotIn("`", text)
+
     def test_missing_or_invalid_pack(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

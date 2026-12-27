@@ -114,7 +114,10 @@ export async function loadHero(api,role="101") {
       ray.set(feet,toCamera.normalize());
       hits.length=0;
       ray.intersectObjects(obstacles,true,hits);
-      const low=hits.find(visible);
+      // The foot ray can start inside the supporting shell. Only ignore
+      // close low hits on a deck. The eye ray still checks every obstacle.
+      const low=hits.find(hit=>visible(hit) && !(hit.object.parent?.userData.supportsPlayer &&
+        hit.point.y<=root.position.y+34 && hit.distance<90));
       if (low) length=Math.max(5,length*low.distance/ray.far-5);
       return length;
     }
@@ -179,6 +182,7 @@ export async function loadHero(api,role="101") {
     } finally {special.root.visible=false;body.visible=true;}
   }
   return {root,shade,spawn,follow,update,perform,
+    stepPose(walking,dt){pose(walking?1:0,dt);},
     setHD(value){
       hd=value;
       for(const p of parts) p.detail?.update(hd);
@@ -186,6 +190,8 @@ export async function loadHero(api,role="101") {
     },
     face(p){body.rotation.y=Math.atan2(p.x-root.position.x,p.z-root.position.z);},
     get facing(){return body.rotation.y;},
+    get gaitClip(){return action?clips[action]:null;},
+    get gaitTime(){return elapsed;},
     get heading(){return yaw;},
     get label(){return ["待机","行走","奔跑"][action];},
     orbit(dx,dy){yaw-=dx*.005;elevation=THREE.MathUtils.clamp(elevation+dy*.004,.06,1.24);},

@@ -91,5 +91,5 @@ export function createClip(data) {
       return sources.get(offset);
     });
   }
-  return {timeline,duration,hz:data.ticksPerSecond,min,max,sample,weldMap};
+  return {timeline,duration,hz:data.ticksPerSecond,min,max,sample,weldMap,tracks};
 }

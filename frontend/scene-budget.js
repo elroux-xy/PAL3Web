@@ -1,21 +1,14 @@
-import {iphone} from "./touch-pad.js";
-
-const mobile=iphone || matchMedia("(pointer:coarse)").matches || navigator.deviceMemory<=4;
-const choices=["auto","original","light","mirror"];
-let preference="auto";
-try {
-  const saved=localStorage.getItem("pal3.water");
-  if(choices.includes(saved)) preference=saved;
-} catch {}
-export const waterPreference=()=>preference;
-export const smallDevice=mobile;
+import {graphics,graphicsSelector,smallDevice} from "./graphics.js";
+export {smallDevice};
+export const waterPreference=()=>graphics("water");
+const mobile=smallDevice;
 
 // This pool owns only scene textures. Actor wardrobes, movies, saves and the
 // persistent HTTP cache have separate lifetimes. The URL includes the CPK revision.
 const pool=new Map();
 const MiB=1024*1024;
 let bytes=0,hits=0,evictions=0;
-const budget=()=>preference==="light"?0:(mobile?24:96)*MiB;
+const budget=()=>waterPreference()==="light"?0:(mobile?24:96)*MiB;
 export function trimTextures(limit=budget()) {
   for(const [url,entry] of pool) {
     if(bytes<=limit) break;
@@ -69,18 +62,10 @@ export function textureLease() {
 document.addEventListener("visibilitychange",()=>{if(document.hidden) trimTextures(0);});
 window.addEventListener("pagehide",()=>trimTextures(0));
 
+window.addEventListener("pal3-graphics",()=>trimTextures());
 export function waterSelector(element,draw) {
-  element.value=preference;
-  element.onchange=()=>{
-    if(!choices.includes(element.value)) return;
-    preference=element.value;
-    try {localStorage.setItem("pal3.water",preference);} catch {}
-    trimTextures();
-    // The other controller may still be lazy (the system menu clones its select).
-    for(const select of document.querySelectorAll("#worldWater,#storyWater")) select.value=preference;
-    window.dispatchEvent(new Event("pal3-water"));
-  };
-  window.addEventListener("pal3-water",draw);
+  graphicsSelector(element,"water");
+  window.addEventListener("pal3-graphics",draw);
 }
 
 // Sample shared pose buffers at the nearest visible user's rate. NPC routes,
@@ -91,7 +76,7 @@ export function poseBudget(people,motions,enabled=true) {
   const stats={near:0,medium:0,far:0,skipped:0};
   function tierAt(position) {
     if(!enabled || !eye) return 0;
-    const scale=mobile || preference==="light" ? .7 : 1;
+    const scale=mobile || waterPreference()==="light" ? .7 : 1;
     const d=position.distanceToSquared(eye);
     return d<(600*scale)**2 ? 0 : d<(1500*scale)**2 ? 1 : 2;
   }

@@ -155,7 +155,7 @@ export async function explore(api,getTheater,music) {
   }
   if (!catalog.length) throw Error("没有可用的场景");
   const renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:!iphone});
-  const scale=renderScale(renderer,1.75);
+  const scale=renderScale(renderer,1.75,true);
   const camera=new THREE.PerspectiveCamera(61,1,1,60000);
   camera.rotation.order="YXZ";
   const keys=new Set();
@@ -341,8 +341,12 @@ export async function explore(api,getTheater,music) {
     try {
       // SCE 118 is a render offset. It must survive follow() but never drift.
       if (shake) camera.position.x+=shake;
-      if (hero?.root.visible) world.shadeActor(hero);
-      world.prepareFrame(renderer,camera);
+      world.woods?.follow(mode==="hero"?hero?.root:null);
+      world.plants?.follow(mode==="hero" && !maze?.busy?hero?.root:null,level);
+      world.snow?.follow(mode==="hero" && !maze?.busy?hero:null,level);
+      world.prepareFrame(renderer,camera,()=>{
+        if (hero?.root.visible) world.shadeActor(hero);
+      });
       showHull(world,sailing?.pilot,camera);
       if (hdModels) actorShadows(renderer,world.scene,camera);
       if (items) items.draw(renderer,camera,hero?.root);
@@ -513,6 +517,7 @@ export async function explore(api,getTheater,music) {
     }
     $("worldJump").hidden=mode!=="hero" || maze?.busy || journey.locked || !!items.focus || !maze?.canJump();
     if (maze?.busy) {
+      keys.clear();pad.cancel();
       maze.tick(dt,false);follow();
     } else if (mode==="hero") {
       const lock=journey.locked || !!items.focus;
@@ -791,7 +796,7 @@ export async function explore(api,getTheater,music) {
       $("placeCode").textContent=info.city+" / "+info.code+(info.night ? "　夜" : "");
       $("worldStats").textContent=$("worldCoords").textContent="";
       loadingWorld=false;
-      world=model;insideFly=false;
+      world=model;world.rituals.play=sounds.play;insideFly=false;
       sailing=sailingPreview(world,t=>maze?.boatChest(t));
       $("sail").hidden=!sailing;
       exhibit(world,game,party);
@@ -835,7 +840,7 @@ export async function explore(api,getTheater,music) {
       resetArrival(state,room,arrival?.reset);
       sounds.enter(world.ambientSounds??[],room,state);
       if (world.mechanisms?.objects.length) maze=mazeExplorer(world,camera,journey,state,{
-        restoring:!!arrival?.restoring,ambient:sounds.activate,
+        api,renderer,restoring:!!arrival?.restoring,ambient:sounds.activate,
         level:()=>level,layer:switchLayer,follow,hero:()=>hero,role:partySlot,
         count:()=>4,game,damage:n=>items.damage(n,hero.root.position,camera),party:()=>party,
         sound:(name,count)=>count==null?sounds.play(name):sounds.script(name,count),leave

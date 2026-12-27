@@ -9,7 +9,7 @@ from PIL import Image
 
 from pal3.assets import cpk, mv3, pol, textures
 from pal3.game import spell_effects
-from pal3.world import forest, maze, scene_effects, scene_npcs, scene_scripts
+from pal3.world import forest, maze, scene_effects, scene_npcs, scene_scripts, vegetation
 from pal3.world.scene_motion import cvd
 
 HEADER = Struct("<4sHHIHI32s32s32siii")
@@ -103,7 +103,8 @@ class Archive:
                          "qn03a":"凝气 · 知月商店（后期）","hn01":"无极阁","hn01a":"无极阁"}.get(code,label)
             layout = "shushan" if city=="Q08" and code in ("q08","q08f","q08p") else model
             yield dict(layout=layout,pack=self.pack, id=idx, city=city, title=CITIES.get(city,city),
-                       code=code.upper(), label=label, path=path, night=path==night,
+                       # Q01/SA uses the daytime POL even though its SCN requests night.
+                       code=code.upper(), label=label, path=path, night=path==night, scnNight=light==1,
                        nav=f"{model}/{model}.nav", sky=sky, indoor=kind==1, maze=kind==2)
 
 
@@ -173,7 +174,7 @@ def bake(groups, archive, directory):
     return dict(count=len(tiles), width=width, height=height, missing=missing), textures.webp(image)
 
 
-def navigation(raw, journey=False, bee=None, *, npc_mesh=False, poses=()):
+def navigation(raw, journey=False, bee=None, *, npc_mesh=False, poses=(), surface=False, lotus_bank=False):
     if len(raw)<14 or raw[:4]!=b"NAV\0" or raw[4] not in (1,2):
         raise ValueError("无效 NAV")
     r = mv3.Reader(raw)
@@ -186,6 +187,15 @@ def navigation(raw, journey=False, bee=None, *, npc_mesh=False, poses=()):
         if not w or not h or w*h>4000000:
             raise ValueError("无效 NAV 范围")
         tiles = r.take(w*h*TILE.size)
+        # PAL3 M01/1 only. These unsupported jump markers cut the level
+        # lotus path in two. Keep the original heights and obstacle margins.
+        if lotus_bank and not layers and w > 226 and h > 238:
+            tiles = bytearray(tiles)
+            for row in range(235, 239):
+                for col in range(223, 227):
+                    offset = (row*w+col)*TILE.size
+                    if tiles[offset+5] == 1 and tiles[offset+4] > 1:
+                        tiles[offset+5] = 7  # grass
         # Fixed 12-unit grid. A sentinel separates obstacles from negative ground.
         heights = array("f", (v if distance and floor!=1 and isfinite(v) else -99999
                               for v, distance, floor in TILE.iter_unpack(tiles)))
@@ -208,7 +218,9 @@ def navigation(raw, journey=False, bee=None, *, npc_mesh=False, poses=()):
                 layers[-1]["beeHeight"] = altitude
         if journey:
             layers[-1]["portals"] = [rect for rect in portals if any(rect)] if raw[4]==2 else []
+        if journey or surface:
             layers[-1]["floor"] = b64encode(bytes(tiles[5::8])).decode("ascii")
+        if journey:
             layers[-1]["distance"] = b64encode(bytes(tiles[4::8])).decode("ascii")
     # NAV faces include floor triangles beneath counters and other blocked tiles.
     faces = unpack_from("<I", raw, 10)[0]
@@ -244,6 +256,7 @@ def build(info, archive, base, journey=False):
     if info["city"] == "M10" and path.lower() == f"{directory}/{directory}.pol":
         place = partial(forest.ground, directory)
     scene = pol.parse(archive.read(path), lighting=True, split_panels=True, place=place,
+                      trees=vegetation.tree_atlases(info["city"], directory) if not info["indoor"] else None,
                       align_roof=info["city"]=="M25" and path.lower()=="2/2.pol")
     scene["actorLights"] = actor_lights(archive,path)
     if not journey:
@@ -257,8 +270,25 @@ def build(info, archive, base, journey=False):
         for _, op, args in blocks.get(1501, ("", []))[1]:
             if op==21 and args[0] in (1,2):
                 poses.add((args[1],args[2]))
+    # PAL3 only. 140 controls the native weather independently of snow on the ground.
+    snow = info["code"] in {"Q15": ("Q15",), "M08": ("1A", "1B"),
+                            "M22": ("1", "2", "3", "4", "5")}.get(info["city"], ())
+    if snow:
+        scene["winter"] = dict(pack=base.pack, texture=base.ids.get("effect/snow.dds"))
+    region = info["city"]+"_"+info["code"]
+    ground = vegetation.GROUND.get(region)
+    scatter = vegetation.SCATTER.get(region)
     layers = navigation(archive.read(info["nav"]), journey or info["maze"], bee,
-                        npc_mesh=bool(npc_count), poses=poses) if info["nav"] in archive.ids else []
+                        lotus_bank=region=="M01_1", npc_mesh=bool(npc_count), poses=poses,
+                        surface=snow or bool(ground or scatter)) if info["nav"] in archive.ids else []
+    if (ground or scatter) and layers:
+        clear = vegetation.clearings(raw, start, count, blocks, layers, npc_start, npc_count)
+        if ground:
+            scene["plants"] = dict(ground=ground.split(), clear=clear)
+        if scatter:
+            scene["scatter"] = {key: value.split() for key, value in scatter.items()}
+            if not ground:
+                scene["scatter"]["clear"] = clear
     materials, ids, missing = [], {}, set()
 
     water = []
@@ -341,6 +371,23 @@ def build(info, archive, base, journey=False):
     # Deyang's outdoor map also have physical SCN push triggers.
     if info["maze"] or any(raw[j+72] == 11 for j in range(start,start+620*count,620)):
         scene["mechanisms"] = maze.collect(raw, start, count, sce)
+    # Journey owns the full SCE. In the explorer expose only self-contained
+    # recovery triggers, not unrelated switches such as the cabin shop.
+    if not journey and region in {"Q04_Q04", "Q04_Q04P", "Q10_Q10", "Q17_N02"}:
+        for j in range(start, start+620*count, 620):
+            if raw[j+72] != 0 or not raw[j+1]:
+                continue
+            obj = maze.read(raw, j)
+            key = obj["script"]
+            if key not in blocks:
+                continue
+            ops = blocks[key][1]
+            if ({op for _, op, _ in ops} <= {1, 20, 23, 27, 54, 68, 71, 142, 143, 144}
+                    and [tuple(a) for _, op, a in ops if op == 54] == [(6, 0), (6, 2)]
+                    and any(op == 143 and a[0] == 457 for _, op, a in ops)):
+                events = scene.setdefault("mechanisms", dict(objects=[], programs={}, jumpAreas=[]))
+                events["objects"].append(dict(obj, recovery=True))
+                events["programs"][key] = scene_scripts.program(sce, key)
     if info["maze"]:
         scene["bee"] = bee
         if info["city"] != "M22" and 2101 in blocks:
@@ -452,7 +499,17 @@ def build(info, archive, base, journey=False):
             scene["skybox"] = dict(pack=base.pack, faces=[base.ids[f] for f in files])
     encode_layers(layers)
     effects = scene_effects.collect(raw,start,count,base,materials)
+    attached = None
     for effect in effects:
+        # +4 placements are owned by the SCN object (SCE 85), independently
+        # of one-shot SCE 143 casts. Keep initially invisible ones addressable.
+        if effect["kind"] == 4 and "quads" not in effect and effect["group"] != 275:
+            if attached is None:
+                table = scene_effects.flex_table(base.read("cbdata/flexeff.data"))
+                attached = spell_effects.group_reader(base, table, b"", set())
+            program = effect["program"] = attached(effect["group"], "source")
+            for node in program["nodes"]:
+                node["map"] = material(base, base.entries[node["map"]].path.casefold())
         if effect["kind"] == 4 and effect["group"] == 275:
             cage = effect["cage"] = spell_effects.cage(base)
             for node in (cage, *cage["discs"]):

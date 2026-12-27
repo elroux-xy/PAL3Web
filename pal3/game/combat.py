@@ -126,4 +126,7 @@ def arena(pack, info):
     water = water_animation(pack, folder, maps)
     if water:
         data["water"] = water
+    elif folder == "cbscene/z28" and "cbscene/z28/shui.dds" in maps:
+        # Still pond. The leaves have their own slot, not part of the ripple.
+        data["pondSlot"] = maps["cbscene/z28/shui.dds"]
     return pol.encode(data), webp

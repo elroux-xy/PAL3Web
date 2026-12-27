@@ -1,12 +1,10 @@
 import * as THREE from "three";
+import {fieldRituals} from "./field-rituals.js";
 
 // M25/1, +4 group 275. All waves share the same ring of meteor paths.
 // Sample the native 20 ms integrator once, then instance only live waves.
-function heavenCage(scene,item,maps,plane) {
-  const c=item.cage,root=new THREE.Group();
-  root.position.fromArray(item.pos);
-  root.userData=item;
-  scene.add(root);
+function heavenCage(root,item,maps,plane) {
+  const c=item.cage;
   const [,width,capacity,vy,vz,fade,thin,x,y,z,vx,lum]=c.shape;
   const positions=[],velocities=[],marks=[],uvs=[],indices=[];
   const target=new THREE.Vector3(x,y,z),delta=new THREE.Vector3();
@@ -116,8 +114,17 @@ function heavenCage(scene,item,maps,plane) {
 }
 
 // The original textures and packed colour bytes are blended in display space.
-export function sceneEffects(scene,placements,maps,buildModel) {
-  const updates=[];
+export function sceneEffects(scene,placements,maps,buildModel,ambient) {
+  const updates=[],roots=[];
+  function anchor(item){
+    const root=new THREE.Group();
+    root.position.fromArray(item.pos);
+    root.userData=item;
+    root.visible=!item.dormant;
+    scene.add(root);
+    roots.push(root);
+    return root;
+  }
   function plane(tex,origin,billboard=false,alpha=1,tint=0xffffff) {
     const material=new THREE.MeshBasicMaterial({
       map:maps[tex],transparent:true,opacity:alpha,depthWrite:false,
@@ -139,12 +146,38 @@ export function sceneEffects(scene,placements,maps,buildModel) {
     return mesh;
   }
   for (const item of placements) {
-    if (item.cage) updates.push(heavenCage(scene,item,maps,plane));
+    if (item.cage) updates.push(heavenCage(anchor(item),item,maps,plane));
+    else if (item.program) anchor(item);
+    else if (item.kind===1 && item.ray!=null) {
+      // PAL3: a rotating seal and two open, different-speed hexagonal rays.
+      const root=anchor(item),disc=plane(item.material,[0,0,0]);
+      ambient.add(root,item,[0,0,0]);
+      disc.scale.set(72,72,1);
+      disc.geometry.rotateZ(-Math.PI/2);
+      root.add(disc);
+      function cone(top,bottom,height,color) {
+        const ray=plane(item.ray,[0,height/2,0],false,1,color);
+        ray.geometry.dispose();
+        ray.geometry=new THREE.CylinderGeometry(top,bottom,height,6,1,true,Math.PI/2,-Math.PI*2);
+        ray.rotation.x=0;
+        const uv=ray.geometry.getAttribute("uv");
+        for(let i=0;i<uv.count;i++) uv.setXY(i,2*uv.getX(i),.94*(1-uv.getY(i)));
+        root.add(ray);
+        return ray;
+      }
+      const outer=cone(41,28,50,0xf5bc1c),inner=cone(34,18,68,0x0a43e3);
+      updates.push(seconds=>{
+        const turn=-THREE.MathUtils.degToRad(6.4)*seconds;
+        disc.rotation.z=outer.rotation.y=turn;
+        inner.rotation.y=turn*10;
+      });
+    }
     else if (item.kind===2) {
       const root=new THREE.Group(), stone=buildModel(item.model);
       root.position.fromArray(item.pos);
       root.userData=item;
       scene.add(root);
+      ambient.add(root,item);
       const disc=plane(item.material,[0,3,0]);
       disc.scale.set(60,60,1);
       const ray=plane(item.ray,[0,26,0],false,1,0xf5bc1c);
@@ -166,10 +199,12 @@ export function sceneEffects(scene,placements,maps,buildModel) {
         if (stone) stone.position.y=25+8*Math.sin(3*t);
       });
     } else if (item.quads) {
+      const root=anchor(item);
+      ambient.add(root,item);
       const period=Math.max(...item.quads.flatMap(q=>q.tasks.map(([t,d])=>t+d)));
       for (const q of item.quads) {
-        const mesh=plane(q.material,item.pos,false,(q.color>>>24)/255,q.color);
-        mesh.position.add(new THREE.Vector3(...q.pos));
+        const mesh=plane(q.material,q.pos,false,(q.color>>>24)/255,q.color);
+        root.add(mesh);
         updates.push(seconds=>{
           const t=seconds%period;
           let size=q.size, angle=q.angle;
@@ -184,23 +219,24 @@ export function sceneEffects(scene,placements,maps,buildModel) {
         });
       }
     } else if (item.frames) {
-      const mesh=plane(item.frames[0],item.pos,true);
-      if (item.model) {
-        const fixture=buildModel(item.model);
-        if (fixture) {
-          fixture.userData.key=item.model;
-          fixture.position.fromArray(item.pos);
-          scene.add(fixture);
-          fixture.add(mesh);
-          mesh.position.fromArray(item.wick);
-        }
-      }
+      const fixture=item.model && buildModel(item.model);
+      const root=fixture || new THREE.Group();
+      root.position.fromArray(item.pos);
+      Object.assign(root.userData,item);
+      if(fixture) root.userData.key=item.model;
+      scene.add(root);
+      const mesh=plane(item.frames[0],item.wick??[0,0,0],true);
+      root.add(mesh);
+      ambient.add(root,item,item.wick,mesh);
       mesh.position.y+=item.height/2;
       mesh.scale.set(item.width,item.height,1);
       updates.push(t=>{mesh.material.map=maps[item.frames[Math.floor(t*20)%item.frames.length]];});
     } else {
       const fog=item.kind===0;
       const mesh=plane(item.material,item.pos,fog);
+      mesh.userData=item;
+      mesh.visible=!item.dormant;
+      if(!fog) ambient.add(mesh,item,[0,0,0]);
       mesh.position.y+=fog ? 24 : 2;
       const size=fog ? 120 : 90;
       mesh.scale.set(size,size,1);
@@ -210,5 +246,5 @@ export function sceneEffects(scene,placements,maps,buildModel) {
       });
     }
   }
-  return seconds=>{for (const update of updates) update(seconds);};
+  return fieldRituals(scene,roots,maps,updates);
 }

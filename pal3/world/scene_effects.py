@@ -70,14 +70,18 @@ def collect(raw, start, count, base, materials):
 
     effects = []
     for k in range(start,start+620*count,620):
-        if not raw[k+1] or raw[k+4]!=43 or raw[k+72]==12:  # Poison fog belongs to the mechanism.
+        if raw[k+4]!=43 or raw[k+72]==12:  # Poison fog belongs to the mechanism.
             continue
         kind = raw[k+5]-48
+        if not raw[k+1] and kind not in (1, 4):
+            continue
         subtype, = unpack_from("<I",raw,k+400)
         pos = unpack_from("<3f",raw,k+40)
-        obj = dict(kind=kind,group=subtype,pos=pos,level=raw[k+74])
-        if kind==4 and subtype==275:
-            effects.append(dict(obj,objectId=raw[k]))
+        obj = dict(objectId=raw[k],kind=kind,group=subtype,pos=pos,level=raw[k+74])
+        if not raw[k+1]:
+            obj["dormant"] = True
+        if kind==4 and subtype in (257, 268, 272, 275, 459, 461, 463):
+            effects.append(obj)
         elif kind==4 and subtype==465 and "cbdata/flexeff.data" in base.ids:
             layers = bridge(base.read("cbdata/flexeff.data"))
             obj["quads"] = [dict(q,material=material(q["path"])) for q in layers if q["path"] in base.ids]
@@ -99,9 +103,17 @@ def collect(raw, start, count, base, materials):
         elif kind==2:
             disc, ray = material("effect/save.dds"), material("effect/ray.dds")
             if disc is not None and ray is not None:
-                effects.append(dict(obj,material=disc,ray=ray,model="effect/stone.pol",objectId=raw[k]))
-        elif kind in (0,1):
-            texture = material(("effect/yanwu4.dds","effect/guangquan002.dds")[kind])
+                effects.append(dict(obj,material=disc,ray=ray,model="effect/stone.pol"))
+        elif kind==1:
+            disc, ray = material("effect/trans.dds"), material("effect/ray.dds")
+            if disc is not None and ray is not None:
+                effects.append(dict(obj,material=disc,ray=ray))
+            else:
+                fallback = material("effect/guangquan002.dds")
+                if fallback is not None:
+                    effects.append(dict(obj,material=fallback))
+        elif kind==0:
+            texture = material("effect/yanwu4.dds")
             if texture is not None:
                 effects.append(dict(obj,material=texture))
     return effects

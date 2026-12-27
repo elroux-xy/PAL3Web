@@ -67,17 +67,40 @@
     },{once:true});
   }
 </script>
-<header><div class="bar">
+<header id="siteHeader"><div class="bar">
+  <button id="navOpen" disabled data-icon="list" aria-controls="siteNav" aria-label="打开导航" aria-expanded="false"></button>
   <div class="brand"><img src="mark.svg" alt="">听剑阁<span>PAL3Web · 非官方</span></div>
-  <nav inert><button id="gameTab" data-icon="grid">进入游戏</button>
-  <button id="musicTab" class="chosen" data-icon="music">原声音乐</button>
-  <button id="modelTab" data-icon="cube">模型查看</button>
-  <button id="sceneTab" data-icon="map">场景漫游</button>
-  <button id="storyTab" data-icon="play">剧情测试</button>
-  <button id="menuTab" data-icon="grid">菜单测试</button>
-  <button id="simulatorTab" data-icon="swords">战斗模拟器</button>
-  <button id="editorTab" data-icon="edit">存档修改</button>
-  <button id="packTab" data-icon="folder">资源浏览</button></nav>
+  <div id="navShade" hidden></div>
+  <nav id="siteNav" aria-label="主导航" inert>
+    <div class="navTitle">听剑阁<button id="navClose" data-icon="close" aria-label="收起导航"></button></div>
+    <button id="gameTab" data-icon="grid">进入游戏</button>
+    <button id="sceneTab" data-icon="map">场景漫游</button>
+    <button id="musicTab" class="chosen" data-icon="music">原声音乐</button>
+    <button id="editorTab" data-icon="edit">存档修改</button>
+    <div class="navGroup">
+      <button data-icon="swords" aria-controls="testLinks" aria-expanded="false">测试</button>
+      <div id="testLinks" hidden>
+        <button id="storyTab" data-icon="play">剧情测试</button>
+        <button id="menuTab" data-icon="grid">菜单测试</button>
+        <button id="simulatorTab" data-icon="swords">战斗模拟器</button>
+      </div>
+    </div>
+    <div class="navGroup">
+      <button data-icon="folder" aria-controls="assetLinks" aria-expanded="false">资源查看</button>
+      <div id="assetLinks" hidden>
+        <button id="modelTab" data-icon="cube">模型查看</button>
+        <button id="packTab" data-icon="folder">资源浏览</button>
+      </div>
+    </div>
+    <div class="navGroup">
+      <button data-icon="settings" aria-controls="settingLinks" aria-expanded="false">设置</button>
+      <div id="settingLinks" hidden>
+        <button id="graphicsSettings" data-icon="image">画面设置</button>
+        <button id="resourceSettings" data-icon="cube">高清资源包</button>
+        <button id="packSettings" data-icon="grid">场景插件</button>
+      </div>
+    </div>
+  </nav>
   <div id="status">正在读取资源</div>
 </div></header>
 <template id="padTemplate">
@@ -126,8 +149,6 @@
   </section>
   <section class="panel" id="packs" hidden>
     <div class="heading"><h2>资源浏览</h2><span id="packCount"></span>
-      <button id="resourceSettings" data-icon="cube">高清资源包</button>
-      <button id="packSettings">场景插件</button>
       <button id="gallery" aria-pressed="false" data-icon="image">贴图模式</button>
     </div>
     <div class="filters">
@@ -149,12 +170,12 @@
       <select id="storyMovement" aria-label="移动方式" title="切换移动方式" disabled>
         <option value="free">自由视角</option><option value="point">点击移动</option>
       </select>
-      <select id="storyModels" aria-label="剧情角色模型" title="切换五位主角的模型，包括红葵和蓝葵" disabled>
+      <select id="storyModels" data-graphics="models" aria-label="剧情角色模型" title="切换五位主角的模型，包括红葵和蓝葵" disabled>
         <option value="original">原版模型</option><option value="hd">高精度模型</option>
       </select>
-      <select id="storyWater" aria-label="水面效果" title="自动模式会根据设备和帧率调整倒影">
+      <select id="storyWater" data-graphics="water" aria-label="水面效果" title="自动模式会根据设备和帧率调整倒影">
         <option value="auto">水面 · 自动</option><option value="original">原版水面</option>
-        <option value="light">轻量波纹</option><option value="mirror">实时倒影</option>
+        <option value="light">轻量波纹</option><option value="mirror">实时倒影</option><option value="advanced">高级水面</option>
       </select>
       <button id="storyPause" disabled>暂停</button>
       <button id="storyAuto" aria-pressed="false">自动对白</button>
@@ -235,9 +256,9 @@
         <button id="walk" aria-pressed="false">步行</button>
       </div>
       <button id="worldPadMode" class="padMode">方向键</button>
-      <select id="worldWater" aria-label="水面效果" title="自动模式会根据设备和帧率调整倒影">
+      <select id="worldWater" data-graphics="water" aria-label="水面效果" title="自动模式会根据设备和帧率调整倒影">
         <option value="auto">水面 · 自动</option><option value="original">原版水面</option>
-        <option value="light">轻量波纹</option><option value="mirror">实时倒影</option>
+        <option value="light">轻量波纹</option><option value="mirror">实时倒影</option><option value="advanced">高级水面</option>
       </select>
       <button id="lighting" aria-pressed="true" title="切换场景烘焙光照和主角环境光">烘焙光照</button>
       <button id="locals" aria-pressed="true">人物</button>
@@ -359,6 +380,7 @@
     <button type="button" data-icon="close" data-close aria-label="关闭"></button>
   </div>
   <div class="rpBody">
+    <p>导入模型包时，请在服务端把解压后的 resourcepacks 文件夹放到 server.py 旁，重启服务后在这里启用。</p>
     <div class="rpPresets">
       <button data-preset="device"></button>
       <button data-preset="all">全部启用</button>

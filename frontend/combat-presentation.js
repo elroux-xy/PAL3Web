@@ -112,6 +112,7 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
   const ally=tile(lineup.ally,allyRoll(lineup.ally.roll,field),ring);
   const glow=tile(lineup.ally,0,center,true,tint[field]);
   const enemy=tile(lineup.enemy,lineup.enemy.roll,ring);
+  for(const marker of [ally,glow,enemy]) marker.userData.skipWaterPass=true;
   scene.add(ally,glow,enemy);
   const message=opening[encounter];
   if (message) {
@@ -188,7 +189,7 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
     camera.updateMatrixWorld();
   }
   const cast={ally:-Infinity,enemy:-Infinity};
-  const scale=renderScale(renderer,2);
+  const scale=renderScale(renderer,2,true);
   function resize() {
     const {clientWidth:w,clientHeight:h}=renderer.domElement;
     if (!w || !h) return;
@@ -242,8 +243,9 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
     }
   }
   return {resize,update,preview,finish,changeFormation,announce,
-    render(now){
-      if (!trail) scale.frame(now);
+    render(now,surface){
+      if (!trail) scale.frame(performance.now());
+      surface?.update(renderer,camera,now);
       if(hdModels) actorShadows(renderer,scene,camera);
       renderer.render(scene,camera);
       trail?.composite(renderer,now-start);

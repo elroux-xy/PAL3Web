@@ -35,6 +35,7 @@ export function techniqueJob({v,others,pose,run,program,script,cmd,effects,spell
   const motionEnd=program?.groups.flatMap(g=>g.controls).filter(c=>c.kind==="action")
     .reduce((end,c)=>Math.max(end,c.at+c.duration),0)??0;
   const duration=Math.max(work,body,motionEnd);
+  let feedback;
   let start=gameTime(),began=false,worked=false,returning=false,ret;
   effects.announce(cmd.spell.name,false,1000);
   const away=()=>{a.away=v.root.position.distanceToSquared(v.home)>169;};
@@ -58,7 +59,7 @@ export function techniqueJob({v,others,pose,run,program,script,cmd,effects,spell
     else if (approach && !began) approach.step(v,Math.max(0,ms-60));
     away();
   },tick(now) {
-    if (!a.hp) {script?.restore(v);end();return;}
+    if (!a.hp) {if(!worked) feedback?.([]);script?.restore(v);end();return;}
     const t=now-start-act;
     if (t<0) return;
     if (!began) {
@@ -68,7 +69,7 @@ export function techniqueJob({v,others,pose,run,program,script,cmd,effects,spell
       v.orient();
       v.show(pose,false,start+act);
       v.swordTrail=true;
-      if (program) spells.start(program,a,cmd.targets,cmd.range==="all",start+act);
+      if (program) feedback=spells.start(program,a,cmd.targets,cmd.range==="all",start+act,cmd);
     }
     if (!returning) {
       if (t>=body && v.swordTrail) {
@@ -79,7 +80,9 @@ export function techniqueJob({v,others,pose,run,program,script,cmd,effects,spell
       away();
       if (t>=work && !worked) {
         worked=true;
-        hit(now);
+        const results=hit(now);
+        feedback?.(results);
+        if(!program) spells.strikes?.contact(cmd.targets,results,now,id);
       }
       if (t<duration) return;
       returning=true;

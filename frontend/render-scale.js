@@ -1,45 +1,60 @@
 import {iphone} from "./touch-pad.js";
 
-// Keep CSS bounds, camera projection and input coordinates at viewport size.
-// Adjust only the drawing buffer. Each renderer tracks its own frame times.
-export function renderScale(renderer,desktopLimit) {
+const budgets=new WeakMap();
+export const pressure=renderer=>budgets.get(renderer)?.level??0;
+let recent;
+export const recentFrames=()=>recent;
+
+// CSS bounds, projection and input stay at viewport size. Use wall time even
+// when the encounter clock runs at a different rate.
+export function renderScale(renderer,desktopLimit,effects=false) {
+  const budget={level:0,ms:0,p95:0,slow:0,ratio:1};
+  budgets.set(renderer,budget);
+  const canvas=renderer.domElement;
   let width=0,height=0,limit=iphone?1.25:desktopLimit;
-  let last=0,elapsed=0,frames=0,fastWindows=0,slowWindows=0;
+  let last=0,elapsed=0,fast=0,slow=0,warmup=0;
+  const samples=[];
   function apply() {
-    const ratio=Math.min(devicePixelRatio,limit);
-    const canvas=renderer.domElement;
-    if (canvas.width!==Math.floor(width*ratio) || canvas.height!==Math.floor(height*ratio)
+    const ratio=budget.ratio=Math.min(devicePixelRatio,limit);
+    if(canvas.width!==Math.floor(width*ratio) || canvas.height!==Math.floor(height*ratio)
         || renderer.getPixelRatio()!==ratio) renderer.setDrawingBufferSize(width,height,ratio);
+  }
+  function reset() {
+    last=elapsed=fast=slow=samples.length=0;
+    warmup=effects?8:0;
   }
   function resize(w,h) {
     width=w;height=h;
-    last=elapsed=frames=fastWindows=slowWindows=0;
+    reset();
     apply();
   }
   function frame(now) {
-    if (!iphone || !width || !height) return;
+    if(!width || !height || document.hidden || !effects && !iphone) return;
     const dt=now-last;
+    if(!last || dt<=0 || dt>250) {reset();last=now;return;}
     last=now;
-    // Ignore loading, suspended tabs and the first frame after a size change.
-    if (dt<=0 || dt>250) {
-      elapsed=frames=fastWindows=slowWindows=0;
-      return;
-    }
-    frames++;
+    if(warmup>0) {warmup--;return;}
     elapsed+=dt;
-    if (elapsed<1000) return;
-    const mean=elapsed/frames;
-    elapsed=frames=0;
-    // Drop quickly under load, require sustained headroom before sharpening.
-    fastWindows=mean<19?fastWindows+1:0;
-    slowWindows=mean>37?slowWindows+1:0;
-    if (mean>26 && limit>1) limit-=.25;
-    // Only trade native resolution for responsiveness after sustained overload.
-    else if (slowWindows>=2 && limit>.75) limit-=.125;
-    else if (fastWindows>=5 && limit<1.5) limit+=limit<1?.125:.25;
+    samples.push(dt);
+    if(elapsed<1000) return;
+    const mean=elapsed/samples.length;
+    budget.ms=mean;
+    budget.p95=samples.sort((a,b)=>a-b)[Math.ceil(samples.length*.95)-1];
+    budget.slow=samples.filter(t=>t>33.34).length;
+    recent=budget;
+    elapsed=samples.length=0;
+    fast=mean<19?fast+1:0;
+    slow=mean>37?slow+1:0;
+    // Renderers without optional passes (e.g. model previews) can scale directly.
+    if(effects && mean>26 && budget.level<3) budget.level++;
+    else if(mean>26 && limit>1) limit=Math.max(1,Math.min(devicePixelRatio,limit)-.25);
+    else if(slow>=2 && limit>.75) limit-=.125;
+    else if(fast>=5 && limit<(iphone?1.5:desktopLimit) && limit<devicePixelRatio)
+      limit=Math.min(iphone?1.5:desktopLimit,limit+(limit<1?.125:.25));
+    else if(fast>=5 && budget.level>0) budget.level--;
     else return;
-    fastWindows=slowWindows=0;
+    fast=slow=0;
     apply();
   }
-  return {resize,frame};
+  return {resize,frame,reset,budget};
 }

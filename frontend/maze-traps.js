@@ -1,6 +1,7 @@
 import {Box3,Quaternion,Vector3 as V} from "three";
 import {ground,TILE,safeLanding} from "./navigation.js";
 import {tilePoint} from "./exploration.js";
+import {boardStep} from "./maze-platforms.js";
 import {bodyBox} from "./maze-traversal.js";
 
 export function inTrigger(t,layer,p) {
@@ -105,12 +106,12 @@ async function move(world,t,meshes,host,translate,actor,started,owns) {
       const exit=end.clone();exit.z+=100;
       const goal=safeLanding(next,exit);
       if (!goal) return;
-      await translate(actor,start,actor.position.distanceTo(start)/90);
+      await boardStep(host,translate,start);
       if (!current()) return;
       sound("wc014");
       await translate(actor,end,start.distanceTo(end)/180);
       if (!current()) return;
-      await translate(actor,goal,end.distanceTo(goal)/90);
+      await boardStep(host,translate,goal);
       const point=current() && safeLanding(next,exit);
       if (!point) return;
       actor.position.copy(point);

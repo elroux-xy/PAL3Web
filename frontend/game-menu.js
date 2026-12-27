@@ -1,3 +1,4 @@
+import {openGraphics} from "./graphics-panel.js";
 import {menuEffect,warmEffect} from "./ios-effects.js";
 import {suspended,gameAudio} from "./activity.js";
 import {medicineView} from "./craft-view.js";
@@ -1639,12 +1640,11 @@ export function gameMenu(data,dialog,story) {
       const index=latestAuto();
       if (index) requestSlot(index);
     });
-    for (const id of ["storyModels","storySpeed","storyWater"]) {
-      const source=$(id),select=source.cloneNode(true);
-      select.removeAttribute("id");select.value=source.value;
-      select.oninput=()=>{source.value=select.value;source.dispatchEvent(new Event("change"));};
-      controls.append(select);
-    }
+    button(controls,"画面设置",()=>openGraphics(dialog));
+    const speed=$("storySpeed"),select=speed.cloneNode(true);
+    select.removeAttribute("id");select.value=speed.value;
+    select.oninput=()=>{speed.value=select.value;speed.dispatchEvent(new Event("change"));};
+    controls.append(select);
   }
   function latestAuto() {
     try {return autoHistory(story.validateSave).find(s=>s.save)?.index;}
