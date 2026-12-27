@@ -67,16 +67,17 @@ export function mazeExplorer(world,camera,journey,state,host) {
         {prepare:()=>{},play:host.sound},
         {context:"story",lights:world.lights,renderer:host.renderer,placed:world.rituals.owns});
       const data=await effect.prepare(-id);
-      if (!stopped && data) effect.spawn(data,{source:target??p.clone()},clock);
+      if (!stopped && data) effect.spawn(data,{source:target??p,recovery:p},clock);
       target=null;
     }
+    if (op===68) host.notify(id);
     if (op===54) host.party().partyCommand(host.game,op,[id,x]);
   }
   const vm=new ScriptMachine(programs,(op,[id,x,y,z,time])=>{
     if (stopped) return;
     const obj=props.get(id);
     if (op===1) return tween(id);
-    if (spring && vm.script===spring.script && ![23,68].includes(op)) return recover(op,id,x,y);
+    if (spring && vm.script===spring.script && op!==23) return recover(op,id,x,y);
     if (op===74) return maze.routes.climb(objects.find(t=>t.id===id),x);
     if (op===203 && id===-1) host.layer(x);
     if (op===21 && id===-1) {

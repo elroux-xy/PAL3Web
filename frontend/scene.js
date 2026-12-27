@@ -846,7 +846,7 @@ export async function explore(api,getTheater,music) {
       if (world.mechanisms?.objects.length) maze=mazeExplorer(world,camera,journey,state,{
         api,renderer,restoring:!!arrival?.restoring,ambient:sounds.activate,
         level:()=>level,layer:switchLayer,follow,hero:()=>hero,role:partySlot,
-        count:()=>4,game,damage:n=>items.damage(n,hero.root.position,camera),party:()=>party,
+        count:()=>4,game,notify:feedback.notify,damage:n=>items.damage(n,hero.root.position,camera),party:()=>party,
         sound:(name,count)=>count==null?sounds.play(name):sounds.script(name,count),leave
       });
       if (maze) {

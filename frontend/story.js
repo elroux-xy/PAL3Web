@@ -922,6 +922,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (door?.sound && !restoringScene) sounds.play(door.sound,1,{carry:true});
     return tween(seconds,t=>world.openDoor(id,t));
   }
+  function atRecoveryPlate() {
+    return cityId==="q04" && vm.script===1407 ||
+      (cityId==="q10" || mapKey==="q17_n02") && vm.script===1403;
+  }
   function dispatch(op,args,battle) {
     const [x,y,z,w]=args;
     // Q01/1008 retains the bedroom sword number for the last yard move.
@@ -1121,11 +1125,12 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 148:if (sceneEffects.has(x)) fieldFx.prepare(-x);break;
       case 144:fxTarget=actor(x)?.root;break;
       case 143:{
-        const fx=fieldFx,owner=vm,position=(fxTarget??player.root).position.clone();
+        const fx=fieldFx,owner=vm,source=(fxTarget??player.root).position.clone();
+        const recovery=x===457 && atRecoveryPlate()?player.root.position.clone():null;
         fxTarget=null;
         if (!sceneEffects.has(x)) throw Error("未支持的场景特效 "+x);
         return fx.prepare(-x).then(data=>{
-          if (data && fx===fieldFx && owner===vm && !owner.cancelled) fx.spawn(data,{source:position},elapsed*1000);
+          if (data && fx===fieldFx && owner===vm && !owner.cancelled) fx.spawn(data,{source,recovery},elapsed*1000);
         });
       }
       case 44:case 202:{
@@ -1213,8 +1218,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 134:dispatch(133,[resources.tracks.scene[mapKey]??resources.tracks.scene[cityId]]);break;
       case 67:avatar=args;break;
       case 68:
-        if (cityId==="q04" && vm.script===1407 || cityId==="m08" && vm.script===1002 ||
-            (cityId==="q10" || mapKey==="q17_n02") && vm.script===1403 || cityId==="m17" && [500,501,1003].includes(vm.script)) feedback.notify(x);
+        if (atRecoveryPlate() || cityId==="m08" && vm.script===1002 ||
+            cityId==="m17" && [500,501,1003].includes(vm.script)) feedback.notify(x);
         else $("storyStage").textContent=x;
         break;
       case 69:case 70:case 81:case 91:{

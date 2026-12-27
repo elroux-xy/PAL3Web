@@ -16,6 +16,9 @@ import {scenePath} from "./scene-stream.js";
 import {assetURL} from "./resources.js";
 import * as THREE from "three";
 import {skyFaces} from "./skybox.js";
+import {outfit} from "./hd-models.js";
+import {hdModels} from "./model-quality.js";
+import {roleNames} from "./resource-profile.js";
 import {actorLight} from "./actor-light.js";
 import {actorMotion,contactProp,cvdMotion,patrol} from "./scene-motion.js";
 import {fieldLight,fillShader} from "./field-light.js";
@@ -251,9 +254,78 @@ export function landscapePreview(renderer,scene,bounds,info) {
   renderer.render(scene,camera);
 }
 
+// NPCs share the scene sampler's geometry. Only dress a visible party body,
+// never a prop, the shared pose, or a stand-in hidden by a scripted actor.
+function partyPose(root,meshes,clip,files) {
+  const actor={root,shade:new THREE.Color()};
+  const parts=meshes.map((mesh,index)=>{
+    const {geometry,material,name}=mesh,source=geometry.attributes.position;
+    let body,detail,version=-1;
+    function prepare() {
+      const map=material.uniforms?.base.value;
+      if (!map) return;
+      // The scene packer converts MV3 into world units and top-origin UVs.
+      // The costume adapter expects native vertex units and bottom-origin UVs.
+      const input=geometry.clone(),uv=input.attributes.uv;
+      for (let j=0;j<uv.count;j++) uv.setY(j,1-uv.getY(j));
+      const texture=map.clone();
+      texture.flipY=true;
+      texture.colorSpace=THREE.SRGBColorSpace;
+      const base=new THREE.MeshBasicMaterial({map:texture});
+      base.color=actor.shade;
+      body=new THREE.Mesh(input,base);
+      detail=outfit(body,clip,index,root.userData.role,files[index],new Map());
+    }
+    function restore() {
+      mesh.geometry=geometry;
+      mesh.material=material;
+      mesh.name=name;
+      mesh.scale.setScalar(1);
+    }
+    function update() {
+      if (!mesh.visible || mesh.parent!==root) return;
+      if (!hdModels) {
+        if (detail && mesh.geometry===body.geometry) restore();
+        return;
+      }
+      if (!body) prepare();
+      if (!detail) return;
+      if (version!==source.version) {
+        const values=detail.position.array;
+        for (let i=0;i<values.length;i++) values[i]=source.array[i]*63.5;
+        detail.update(true);
+        version=source.version;
+      }
+      if (mesh.geometry!==body.geometry) {
+        mesh.geometry=body.geometry;
+        mesh.material=body.material;
+        mesh.name=body.name;
+        mesh.scale.setScalar(1/63.5);
+      }
+    }
+    function dispose() {
+      if (!body) return;
+      restore();
+      detail?.dispose();
+      body.geometry.dispose();
+      body.material.map.dispose();
+      body.material.dispose();
+    }
+    return {update,dispose};
+  });
+  return {
+    update(shade) {
+      if (!root.visible || meshes[0]?.parent!==root) return;
+      if (hdModels) shade(actor);
+      for (const part of parts) part.update();
+    },
+    dispose(){for (const part of parts) part.dispose();}
+  };
+}
+
 export async function loadWorld(api, info, active, progress, preview, prepare) {
   const loader=new THREE.TextureLoader();
-  const maps=[],poses=new Map();
+  const maps=[],poses=new Map(),partyPoses=[];
   const scene=new THREE.Scene(), people=new THREE.Group(), enabled={value:true};
   const lease=textureLease();
   const lens=fieldLens();
@@ -271,6 +343,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     rituals?.dispose();
     ambient?.dispose();
     waterFX?.release();
+    for (const pose of partyPoses) pose.dispose();
     lease.release();
     placeholder?.dispose();
     scene.background?.dispose?.();
@@ -306,6 +379,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     // encoded terrain, NAV, CVD or material payload in the frame callbacks.
     const {water:frames,waterInterval=50}=data;
     const lazyModels=new Map(),lazyMotions=new Map();
+    const filenames=data.materials.map(m=>m.path);
     const cutaway=info.explorer || info.journey && !info.indoor ? {value:new THREE.Vector4(0,0,0,0)} : null;
     let failed=0,done=0;
     const total=data.materials.length;
@@ -461,7 +535,15 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
           poses.set(key,model);
           if (lazyMotions.has(key)) motions.set(key,actorMotion(model,lazyMotions.get(key)));
         }
-        if (!parts.has(key)) parts.set(key,poses.get(key).children.map(mesh=>mesh.clone()));
+        if (!parts.has(key)) {
+          const meshes=poses.get(key).children.map(mesh=>mesh.clone());
+          parts.set(key,meshes);
+          const clip=motions.get(key)?.clip;
+          if (clip && Object.hasOwn(roleNames,obj.role)) {
+            const files=lazyModels.get(key).map(part=>filenames[part.material]);
+            partyPoses.push(partyPose(n,meshes,clip,files));
+          }
+        }
         if (current) n.remove(...parts.get(current));
         n.add(...parts.get(key));
         obj.currentKey=current=key;
@@ -628,6 +710,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
       rituals.prepare(renderer,camera,previous);
       ambient.prepare(renderer,camera,previous);
       shade?.();
+      if (people.visible) for (const pose of partyPoses) pose.update(shadeActor);
       wildlife?.prepare(renderer,camera,previous);
       waterFX.prepare(renderer,camera);
     }
