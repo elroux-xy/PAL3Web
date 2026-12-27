@@ -72,6 +72,13 @@ export async function actorFactory(api,data,equipped) {
       get body(){return active.group;},
       get gaitClip(){return obj.action==="c02" || obj.action==="c03"?active.clip:null;},
       get gaitTime(){return elapsed;},
+      // SCE 221 consumes a reached MV3 hold once. The remaining motion
+      // uses the same clock, sockets and auto-stand rule as a single play.
+      resumeHold(){
+        if (!holding()) return 0;
+        loop=1;
+        return obj.duration-elapsed;
+      },
       prepareWeapon(name){
         if (actions.get(role+name)?.hands.length)
           return weapon(equipped(owners.get(role)),name)?.pending;
@@ -122,13 +129,19 @@ export async function actorFactory(api,data,equipped) {
       mount(obj.action);
       sample(0);
     }
+    function holding() {
+      return loop===-2 && active.holdTick!=null && elapsed>=active.holdTick/active.clip.hz;
+    }
     function sample(dt) {
       const {clip,parts}=active;
       elapsed+=dt;
+      // Do not carry frame overshoot into the tail when the script resumes.
+      const held=holding();
+      if (held) elapsed=active.holdTick/clip.hz;
       const end=loop===-2 ? 1 : loop;
       const finished=end>0 && elapsed>=end*obj.duration;
       if (finished && obj.auto && loop>0) return play(idle);
-      const t=finished ? clip.duration-1 : (elapsed*clip.hz)%clip.duration;
+      const t=held ? active.holdTick : finished ? clip.duration-1 : (elapsed*clip.hz)%clip.duration;
       if (active.hands.length) sampleHands(t);
       if (obj.weapon && active.socket) {
         active.socket.apply(obj.weapon,t);
@@ -165,7 +178,8 @@ export async function actorFactory(api,data,equipped) {
           }};
         });
         const frames=obj.weapon && model.sockets?.tag_weapon1;
-        poses.set(key,{group,clip,parts,hands,socket:frames?.length?socketMotion(frames):null});
+        const holdTick=model.events?.findLast(e=>e.name==="hold" && e.tick>=0 && e.tick<clip.duration)?.tick;
+        poses.set(key,{group,clip,parts,hands,holdTick,socket:frames?.length?socketMotion(frames):null});
       }
       disarm();
       if (active) root.remove(active.group);
@@ -182,9 +196,13 @@ export async function actorFactory(api,data,equipped) {
     }
     function play(name,count=-1) {
       if (idle!=="c01") name=({c01:idle,c02:walk,c03:walk})[name]??name;
+      // Q10/1001 asks the same guard to bar the gate again while held.
+      // Keep the spear down until the corresponding release.
+      if (count===-2 && obj.action===name && holding()) return 0;
       mount(actions.has(role+name)?name:idle);
       elapsed=0;loop=count;
       sample(0);
+      if (count===-2 && active.holdTick!=null) return active.holdTick/active.clip.hz;
       return obj.duration*Math.max(1,count);
     }
     // SCE 42 changes the model in the same actor slot, preserving the
@@ -321,7 +339,7 @@ export function actorEffects(jobs,restoring) {
     }
     if(a.root.patrol) a.root.userData.scripted=true;
     const duration=a.play(name,count);
-    if(count>0 || count===-2) return tween(duration);
+    if(duration>0 && (count>0 || count===-2)) return tween(duration);
   }
   function stand(a) {
     poses.delete(a.root);
