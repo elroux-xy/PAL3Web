@@ -73,3 +73,48 @@ class PreviewTests(unittest.TestCase):
             with self.assertRaises(server.HTTPException) as error:
                 server.hd_file("hd-characters/manifest.json")
             self.assertEqual(error.exception.status_code, 404)
+
+
+@unittest.skipIf(server.BASE is None, "Requires local PAL3")
+class GraphicsTests(unittest.TestCase):
+    def test_battle_water(self):
+        from pal3.game.combat import water_animation
+
+        pack = server.named_pack("basedata")
+        for code, first, count in (("z04", 30, 19), ("z04a", 30, 30), ("z05", 1, 30),
+                                   ("z07", 30, 30), ("z21", 1, 30), ("z34", 1, 30),
+                                   ("z41", 1, 30)):
+            with self.subTest(code=code):
+                directory = f"cbscene/{code}"
+                path = f"{directory}/w00{first:02}.dds"
+                water = water_animation(pack, directory, {path: 3})
+                self.assertEqual(len(water["frames"]), count)
+                self.assertEqual(water["frames"][water["first"]], pack.ids[path])
+                self.assertEqual(water["reverse"], code == "z04")
+                self.assertEqual((water["interval"], water["slot"]), (50, 3))
+        self.assertIsNone(water_animation(pack, "cbscene/z28", {"cbscene/z28/shui.dds": 0}))
+
+    def test_field_emitters(self):
+        from pal3.game.spell_effects import particle
+
+        for filename, space in (("slht", 0), ("poisonfog", 1)):
+            layer, = particle(server.named_pack("basedata"), f"effect/gbparticle/{filename}.par")
+            self.assertEqual(layer["space"], space)
+
+    def test_forest_geometry(self):
+        from pal3.assets import pol
+        from pal3.world.forest import ground
+
+        archive = server.named_pack("m10")
+        for room, expected in zip("12345", (100, 77, 30, 0, 68)):
+            moved = set()
+
+            def place(name, texture, faces, points):
+                adjusted = ground(room, name, texture, faces, points)
+                if adjusted is not points:
+                    self.assertNotIn(len(points), (135, 136))
+                    moved.add(name)
+                return adjusted
+
+            pol.parse(archive.read(f"{room}/{room}.pol"), lighting=True, place=place)
+            self.assertEqual(len(moved), expected)

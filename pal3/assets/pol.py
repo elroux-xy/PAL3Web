@@ -92,7 +92,7 @@ def paired_panels(points, indices):
     return not pending
 
 
-def parse(raw, *, lighting=False, align_roof=False, split_panels=False):
+def parse(raw, *, lighting=False, align_roof=False, split_panels=False, place=None):
     r = Reader(raw)
     magic, version = bytes(r.take(4)), r.integer()
     legacy = magic == b"R6HS"
@@ -116,7 +116,7 @@ def parse(raw, *, lighting=False, align_roof=False, split_panels=False):
     edge = roof_edge(raw, offsets) if align_roof and not legacy else None
     batches = {}
     vertices = faces = 0
-    for offset in offsets:
+    for node, offset in enumerate(offsets):
         if r.pos != offset:
             raise ValueError("POL 节点偏移错误")
         if not legacy:
@@ -140,7 +140,8 @@ def parse(raw, *, lighting=False, align_roof=False, split_panels=False):
         if not all(all(map(isfinite, p[:3])) for p in points):
             raise ValueError("POL 顶点无效")
         vertices += n
-        for _ in range(r.integer()):
+        sections = r.integer()
+        for _ in range(sections):
             blend = r.integer()
             r.take(20 if legacy else 68)
             layers = 1 if legacy else r.integer()
@@ -155,6 +156,10 @@ def parse(raw, *, lighting=False, align_roof=False, split_panels=False):
             nf = r.integer()
             if not nf:
                 continue
+            if place and not legacy and sections == 1:
+                start = 12 + node * OFFSETS.size
+                label = raw[start:start+48].split(b"\0", 1)[0].decode("ascii", "replace")
+                points = place(label, name, nf, points)
             faces += nf
             indices = r.take(nf * 6)
             paired = split_panels and paired_panels(points, indices)

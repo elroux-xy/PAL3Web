@@ -102,10 +102,10 @@ def particle_layer(pack, path, data, offset, emitter):
         if csf[:4] != b"csf\0" or not 2 <= n <= 100000 or len(csf) < 12+12*n:
             raise ValueError("Invalid CSF path")
         points = [unpack_from("<3f", csf, 12+12*j) for j in range(0, n, max(1, n//128))]
-    capacity, _, overflow = unpack_from("<iii", data, 10)
-    if not 1 <= capacity <= 65536 or overflow not in (0, 1, 2) or not 0 < cycle_min-cycle_max <= 600:
+    capacity, space, overflow = unpack_from("<iii", data, 10)
+    if not 1 <= capacity <= 65536 or space not in (0, 1) or overflow not in (0, 1, 2) or not 0 < cycle_min-cycle_max <= 600:
         raise ValueError("Invalid particle emitter")
-    return dict(map=atlas, rows=rows, cols=cols, blend=blend, capacity=capacity, overflow=overflow,
+    return dict(map=atlas, rows=rows, cols=cols, blend=blend, capacity=capacity, space=space, overflow=overflow,
                 drag=unpack_from("<fiif", data, offset+78), spin=unpack_from("<3i", data, offset+366),
                 gravity=unpack_from("<f", data, offset+74)[0], box=unpack_from("<6f", data, emitter+184),
                 position=position, scope=scope, points=points, speed=speed, cycle=cycle_min-cycle_max,

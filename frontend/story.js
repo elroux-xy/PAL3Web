@@ -163,7 +163,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     }
     if (!state.waterMagic) return;
     const owner=world,file=resources.waterMagic,map=await fxTexture(texture(file.map));
-    if (owner!==world || !state.waterMagic) return;
+    if (owner!==world || !state.waterMagic || waterMagic) return;
     const root=new THREE.Group();
     const update=fieldParticles(root,camera,{file,map,scale:8,size:8});
     owner.scene.add(root);
@@ -289,7 +289,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   function render() {
     if (!world || !box.clientWidth) return;
     // Only scale the field view. SCE camera commands and saves own shot.length.
-    const manual=controlled && allowInput && (!busy || jumping) && !dockFocus && !voyage && !port;
+    // A mechanism locks input, but a following camera still owns the user's
+    // zoom. Explicit SCE shots and actor close-ups keep their authored lens.
+    const riding=follow && !actorFocus && maze?.movingPlatform;
+    const manual=controlled && allowInput && (!busy || jumping || riding) && !dockFocus && !voyage && !port;
     const distance=shot.length*(manual ? controls.zoom() : 1);
     // Cut away roofs close to the lens without zooming or pitching the camera.
     const near=follow && world.cutaway && !dockFocus && !voyage?.pilot && !port ? distance*.68 : 1;
@@ -744,15 +747,18 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     $("emotion").append(el);
     el.style.width=width+"px";el.style.height=height+"px";
     el.style.backgroundImage="url("+texture(data.emotes[n])+")";
-    const point=new THREE.Vector3(),screen=new THREE.Matrix4(),mvp=new THREE.Matrix4();
+    const owner=world,point=new THREE.Vector3(),screen=new THREE.Matrix4(),mvp=new THREE.Matrix4();
     el.style.transformOrigin="center bottom";
     return tween(.2*frames*loops,t=>{
-      // MV3 buffers change with every pose. Project the visible silhouette
-      // instead of guessing a fixed height above the actor's feet.
+      // An old cue must not reappear when the actor returns. Keep the SCE
+      // wait intact even if the visual ends early.
+      if (world!==owner || !a.root.visible || !el.isConnected) {el.remove();return;}
+      // Sample only the current body pose. A raised weapon, shadow or
+      // attached effect is not part of the head silhouette.
       a.root.updateWorldMatrix(true,true);
       screen.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
       let top=-Infinity,x=0;
-      a.root.traverseVisible(mesh=>{
+      (a.body??a.clip?.body??a.root).traverseVisible(mesh=>{
         if (!mesh.isMesh || mesh.geometry.type==="PlaneGeometry") return;
         const vertices=mesh.geometry.attributes.position;
         mvp.multiplyMatrices(screen,mesh.matrixWorld);
