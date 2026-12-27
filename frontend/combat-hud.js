@@ -230,7 +230,9 @@ export function battleHud(root,catalog,game,actors,handlers) {
       }
     }
   }
+  let refreshItems;
   function page(next,a) {
+    refreshItems=null;
     endPreview();
     mode=next;
     revision++;
@@ -263,31 +265,52 @@ export function battleHud(root,catalog,game,actors,handlers) {
   }
   function list(a,kind) {
     page("list",a);
-    const magic=kind==="magic",skill=kind==="skill";
+    const magic=kind==="magic",skill=kind==="skill",item=kind==="item",bag=handlers.bag;
     const entries=magic?magics(game,a.role).filter(s=>a.trial || a.ranks.get(s.id)!==0):
       skill?techniques(game,a):
-      Object.values(game.items).filter(x=>(!handlers.bag.field || handlers.bag.items.get(x.id)>0) && battleItem(x));
+      Object.values(game.items).filter(battleItem);
     const groups=[0,1,3,2,4,5];
     const keys=magic?["water","fire","thunder","wind","earth","double"]:skill?[]:["recover","attack","treasure"];
     const labels=magic?[..."水火雷风土双"].map(s=>s+"系"):["恢复","攻击","灵珠"];
     const category=s=>magic?groups.indexOf(elementIndex(s)):skill || s.kind===1?0:s.id<=6118?1:2;
     tab=magic && entries.length?groups.indexOf(elementIndex(entries[0])):0;
     const ranks=a.ranks??=new Map();
-    function fill() {
-      const shown=entries.filter(s=>category(s)===tab);
-      panel.className="abilityList "+kind;
-      panel.style.backgroundImage=art("control/"+kind+"list/"+kind+"panel");
-      panel.innerHTML=`<div class="spellTabs">${keys.map((key,i)=>`<button data-tab="${i}" aria-label="${labels[i]}" style="background-image:${art("control/"+kind+"list/"+key+(tab===i?1:0))}"></button>`).join("")}</div>
+    panel.className="abilityList "+kind;
+    panel.style.backgroundImage=art("control/"+kind+"list/"+kind+"panel");
+    let previous;
+    function fill(refresh=false) {
+      const shown=entries.filter(s=>category(s)===tab && (!item || !bag.field || bag.items.get(s.id)>0));
+      const html=`<div class="spellTabs">${keys.map((key,i)=>`<button data-tab="${i}" aria-label="${labels[i]}" style="background-image:${art("control/"+kind+"list/"+key+(tab===i?1:0))}"></button>`).join("")}</div>
         <div class="spellRows">${shown.map(s=>{
           const cost=magic?s.shen:skill?s.qi:0;
-          const reason=skill?skillDenial(a,s,team,handlers.bag):magic && cost>a.mp?"神不足":
-            magic?"":itemDenial(s,handlers.bag);
+          const reason=skill?skillDenial(a,s,team,bag):magic && cost>a.mp?"神不足":
+            magic?"":itemDenial(s,bag);
           const required=skill?skillCost(a,s,team).required:0;
           const suffix=required?" · 需 "+required+" 文":s.extra===16?" · 蛊 ×1":"";
           const rank=ranks.get(s.id)??1;
-          return `<div><button data-spell="${s.id}" title="${reason||s.name}${suffix} · ${s.target===1||s.target===2?"我方":"敌方"}${[2,4].includes(s.target)?"全体":"单体"}${s.revive?" · 可选存活或倒地队友":""}" data-reason="${reason}" aria-disabled="${!!reason}">
-              <span>${s.name}</span><span>${skill && reason?reason.split(" · ")[0]:s.id===6230?"无毒致死":orb(s.id)?"余 "+(handlers.bag.treasureUses.get(s.id)??3)+" 次":cost||"—"}</span>${magic?`<span class="simRank">${rank?rank+"级 / "+(a.spellUses?.get(s.id)??0)+"次":"试用 · 1级"}</span>`:""}</button></div>`;
+          let value,note="";
+          if (item) {
+            // Practice has no stock limit except for gu and summon charges.
+            value=bag.field?bag.items.get(s.id):s.id===6113?bag.gu:"∞";
+            if (orb(s.id)) {
+              const charges=bag.treasureUses.get(s.id)??3;
+              if (bag.field) note="余"+charges+"次";
+              else value=charges+"次";
+            } else if (s.id===6230) note="无毒致死";
+          } else value=skill && reason?reason.split(" · ")[0]:cost||"—";
+          return `<div><button data-spell="${s.id}" title="${reason||s.name}${note?" · "+note:""}${suffix} · ${s.target===1||s.target===2?"我方":"敌方"}${[2,4].includes(s.target)?"全体":"单体"}${s.revive?" · 可选存活或倒地队友":""}" data-reason="${reason}" aria-disabled="${!!reason}">
+              <span>${s.name}${note?`<small>${note}</small>`:""}</span><span>${value}</span>${magic?`<span class="simRank">${rank?rank+"级 / "+(a.spellUses?.get(s.id)??0)+"次":"试用 · 1级"}</span>`:""}</button></div>`;
         }).join("") || (skill?"":"暂无可用招式")}</div>`;
+      // A different party member can finish an action while this list is open.
+      if (refresh && html===previous) return;
+      previous=html;
+      const offset=refresh?panel.querySelector(".spellRows").scrollTop:0;
+      const focused=refresh && panel.querySelector("[data-spell]:focus")?.dataset.spell;
+      endPreview();
+      revision++;
+      panel.innerHTML=html;
+      if (offset) panel.querySelector(".spellRows").scrollTop=offset;
+      if (focused) panel.querySelector(`[data-spell="${focused}"]`)?.focus({preventScroll:true});
       panel.onchange=null;
       panel.onclick=e=>{
         const b=e.target.closest("button");
@@ -298,6 +321,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
         if (s) {handlers.sound("wa002");handlers.ability(kind,s,ranks.get(s.id)||1);}
       };
     }
+    if (item) refreshItems=()=>fill(true);
     fill();
   }
   const stop=$("simStopAuto");
@@ -587,5 +611,6 @@ export function battleHud(root,catalog,game,actors,handlers) {
     faces[i].style.backgroundImage=url(catalog.icons[a.model]);
   }
   return {enemy,page,protection,highlight,ready,update,vitals,list,formation,redraw,strategy,automation,
+    inventoryChanged(){refreshItems?.();},
     destroy(){endPreview();gesture.abort();window.removeEventListener("keydown",key);observer.disconnect();root.hidden=true;screen.onclick=screen.oncontextmenu=null;}};
 }

@@ -135,7 +135,10 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
 #battleHud .spellRows button{font:600 14px/19px var(--serif);position:relative;display:flex;justify-content:space-between;width:100%;text-align:left;padding:0 5px;color:#061d23}
 #battleHud .spellRows button:hover{color:white;background:#08554fcc}
 #battleHud .abilityList.skill .spellRows{top:111px;height:117px}
-#battleHud .abilityList:is(.skill,.item) .spellRows button{width:179px}
+#battleHud .abilityList.skill .spellRows button{width:179px}
+#battleHud .abilityList.item .spellRows button{width:190px;white-space:nowrap}
+#battleHud .abilityList.item .spellRows small{margin-left:6px;font-size:.82em}
+#battleHud .abilityList.item .spellRows span:last-child{flex:0 0 32px;text-align:center;font-variant-numeric:tabular-nums}
 #battleHud .spellRows button:disabled{opacity:.46}
 #battleHud .spellRows button span:first-child{flex:1}
 #battleHud .spellRows button .simRank{min-width:68px;text-align:right;font:600 12px/19px var(--serif)}
