@@ -377,7 +377,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     const root=world.arrivalLook;
     if (!root) return;
     const p=root.position,q=player.root.position;
-    root.rotation.y=Math.atan2(q.x-p.x,q.z-p.z);
+    if (dist(p,q)>.001) root.rotation.y=Math.atan2(q.x-p.x,q.z-p.z);
     world.arrivalLook=null;
   }
   function move(a,x,z,mode,direct=false) {
@@ -842,12 +842,14 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     return active();
   }
   // PAL3 TeamOpen assigns companions in role order, independent of combat slots.
-  const offsets=[[21.59,-37.31],[-42.37,-32.08],[-25.69,-73.67],[28.96,-82.99],[28.96,-122.99]];
+  // TeamManager's offsets are in Unity local axes. GameBox (and our NAV)
+  // has the opposite X axis, including the runs in 211/212.
+  const offsets=[[-21.59,-37.31],[42.37,-32.08],[25.69,-73.67],[-28.96,-82.99],[-28.96,-122.99]];
   function openTeam() {
     const p=player.root.position,yaw=player.root.rotation.y;
     const assigned=[p];
     stand(player);
-    return Promise.all([...state.party].sort((a,b)=>a-b).filter(id=>actor(id)!==player).map((id,i)=>{
+    return Promise.all([...state.party].sort((a,b)=>a-b).filter(id=>actor(id)!==player).map(async (id,i)=>{
       const a=actor(id),[x,z]=offsets[i];
       const start=p.clone().addScaledVector(new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw)),-12);
       start.y=ground(layer,start.x,start.z)??p.y;
@@ -867,7 +869,13 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         a.root.userData.level=level();
         a.root.position.copy(start);
         activate(a,true);
-        return moveAlong(a,[q],0);
+        // PAL3 SpreadFromLeader faces the path immediately. On arrival only
+        // TeamOpen reverses the last walking direction, before the next SCE.
+        const heading=Math.atan2(q.x-start.x,q.z-start.z);
+        a.root.rotation.y=heading;
+        await moveAlong(a,[q],0);
+        a.root.rotation.y=heading+Math.PI;
+        return;
       }
       activate(a,false);
     }));
@@ -926,6 +934,25 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   function dispatch(op,args,battle) {
     const [x,y,z,w]=args;
+    // PAL3 Q05/1501 stages Tang Heng and Xuejian for 1302. The stray
+    // player approach and look must not commandeer the map entrance.
+    if (cityId==="q05" && vm.script===1501 && x===-1 &&
+        (vm.offset===1144 && op===20 && y===28 && z===130 && w===0 ||
+         vm.offset===1164 && op===209 && y===1)) return;
+    // M17/3 authors both key-door responses from the corridor side only.
+    // Mirror the approach and facing when interacting from inside the room.
+    if (mapKey==="m17_3" && x===-1 && (op===20 || op===210) && (vm.script===500 || vm.script===501)) {
+      const east=vm.script===500;
+      const door=entries.find(t=>t.id===(east?3:4) && t.script===vm.script);
+      const px=player.root.position.x;
+      if (door && (east?px>door.pos[0]:px<door.pos[0])) {
+        if (op===210 && y===(east?2:6)) return turn(player,(east?6:2)*Math.PI/4);
+        if (op===20 && w===0) {
+          if (east && z===159 && (y===146 || y===148)) return move(player,y===146?157:155,z,w);
+          if (!east && z===13 && y===27) return move(player,17,z,w);
+        }
+      }
+    }
     // Q01/1008 retains the bedroom sword number for the last yard move.
     // YA has just one actor, the same role 110 under number 11.
     if (op===20 && mapKey==="q01_ya" && vm.script===1008 && x===12 && !npc(12) &&
@@ -1296,7 +1323,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 207:actor(x).auto=!!y;break;
       case 209:{
         const a=actor(x),b=actor(y);
-        if (!a || !b) break;
+        if (!a || !b || a.root===b.root) break;
         // M25/1501 runs before the player has left the previous map's coordinates.
         // 1002 relies on this look, while 1003 also turns Longkui in the shot.
         if (mapKey==="m25_1" && vm.script===area.init && y===-1 && !restoringScene) {
@@ -1304,7 +1331,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
           break;
         }
         const p=a.root.position,q=b.root.position;
-        return turn(a,Math.atan2(q.x-p.x,q.z-p.z));
+        if (dist(p,q)>.001) return turn(a,Math.atan2(q.x-p.x,q.z-p.z));
+        break;
       }
       // PAL3 Q05/1006 passes -180 twice. Outside the eight absolute
       // directions Pal3.Unity treats this as a relative rotation (24).
