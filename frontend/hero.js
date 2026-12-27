@@ -49,6 +49,7 @@ export async function loadHero(api,role="101") {
     vertexShader:"varying vec2 p;void main(){p=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader:"varying vec2 p;void main(){gl_FragColor=vec4(.09,.07,.05,.48*(1.-smoothstep(.06,.5,length(p))));}"
   }));
+  shadow.name="contactShadow";
   shadow.rotation.x=-Math.PI/2;
   shadow.position.y=.9;
   root.add(shadow);
