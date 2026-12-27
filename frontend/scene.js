@@ -349,8 +349,11 @@ export async function explore(api,getTheater,music) {
       });
       showHull(world,sailing?.pilot,camera);
       if (hdModels) actorShadows(renderer,world.scene,camera);
-      if (items) items.draw(renderer,camera,hero?.root);
-      else renderer.render(world.scene,camera);
+      world.lens.draw(renderer,camera,()=>{
+        if (items) items.draw(renderer,camera,hero?.root);
+        else renderer.render(world.scene,camera);
+      },{leader:mode==="hero" && !items?.focus?hero?.root:null,pivot:items?.focus,
+         boat:sailing?.pilot?.box,hull:world.hull,paused:dialog.open});
     } finally {
       if (shake) {camera.position.x=x;camera.updateMatrixWorld();}
     }

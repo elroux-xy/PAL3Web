@@ -9,6 +9,9 @@ export function openGraphics(parent) {
     <label>整体画质<select name="preset"><option value="original">原版</option><option value="light">轻量</option>
       <option value="enhanced">增强</option><option value="ultra">极致</option><option value="custom" disabled>自定义</option></select></label>
     <label>角色模型<select name="models"></select></label>
+    <label>地表与建筑材质<select name="surface"></select></label>
+    <label title="仅细化已核对的璧山、蜀山派外景">地形与建筑轮廓<select name="relief"></select></label>
+    <label>动态景深<select name="depth"></select></label>
     <label>水面效果<select name="water"></select></label>
     <label>战斗与剧情特效<select name="spells"></select></label>
     <label>动态光照<select name="lights"></select></label>
@@ -22,7 +25,7 @@ export function openGraphics(parent) {
     <p role="status"></p>`;
   const select=name=>dialog.querySelector(`[name="${name}"]`);
   const preset=select("preset"),pause=select("pause");
-  const options=["models","water","lights","environment","spells","plants","woods","birds","butterflies","fish"];
+  const options=["models","water","lights","environment","spells","plants","woods","birds","butterflies","fish","surface","relief","depth"];
   for(const key of options) graphicsSelector(select(key),key);
   function refresh() {
     const state=graphicsProfile(),frames=recentFrames();
