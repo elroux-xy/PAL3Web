@@ -167,6 +167,17 @@ def dialogue(blocks, key, base=None):
     return dict(script=key, name=re.split("[－—、]",title)[0][:18], pages=pages)
 
 
+def _music_branch(code, index):
+    # A conditional scene track after LoadScene can precede the landing.
+    # Follow it only when both arms rejoin immediately after the music.
+    _, _, (target,) = code[index]
+    if index + 2 >= len(code) or code[index + 1][1] != 134:
+        return False
+    offset, op, args = code[index + 2]
+    return offset == target or (op == 3 and args[0] == target and
+                                index + 3 < len(code) and code[index + 3][0] == target)
+
+
 def destinations(blocks, key, seen=()):
     if not key or key in seen or len(seen)>=5:
         return
@@ -179,7 +190,13 @@ def destinations(blocks, key, seen=()):
         city, name = (s.upper() for s in args)
         level = 0
         tile = None
-        for _, cmd, params in code[i+1:i+18]:
+        resume = 0
+        for j, (offset, cmd, params) in enumerate(code[i+1:i+18], i+1):
+            if offset < resume:
+                continue
+            if cmd == 12 and _music_branch(code, j):
+                resume = params[0]
+                continue
             if cmd in (3,12,63):
                 break
             if cmd==203 and params[0]==-1:

@@ -1,4 +1,12 @@
+import {pressure} from "./render-scale.js";
+import {graphicsProfile} from "./graphics.js";
 import * as T from "three";
+
+export function detailInstances(geometry,material,count) {
+  const mesh=new T.InstancedMesh(geometry,material,count);
+  mesh.raycast=()=>{};
+  return mesh;
+}
 
 // Use a rank derived from position so both render passes see the same subset.
 // LOD distances are Unity units, positions are native GameBox units.
@@ -32,16 +40,19 @@ export function sceneDetails(scene,rules) {
       matrix:new T.Matrix4().compose(position,angle,scale)});
   }
   for(const [source,{meshes,points}] of batches) for(const part of source.children) {
-    const mesh=new T.InstancedMesh(part.geometry,part.material,points.length);
-    mesh.raycast=()=>{};
+    const mesh=detailInstances(part.geometry,part.material,points.length);
     meshes.push(mesh);
     group.add(mesh);
   }
   scene.add(group);
-  function prepare(camera) {
+  function prepare(camera,renderer) {
+    const state=graphicsProfile();
+    group.visible=state.enabled && state.preset!=="original";
+    if(!group.visible) return;
+    const far=pressure(renderer)>=2?640**2:Infinity;
     for(const [source,{meshes,points}] of batches) {
       const changed=points.reduce((dirty,p)=>{
-        const visible=source.visible && p.position.distanceToSquared(camera.position)<p.limit;
+        const visible=source.visible && p.position.distanceToSquared(camera.position)<Math.min(far,p.limit);
         const changed=visible!==p.visible;
         p.visible=visible;
         return dirty || changed;

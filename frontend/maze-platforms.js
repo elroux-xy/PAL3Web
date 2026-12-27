@@ -3,6 +3,21 @@ import {ground,terrain,fits,TILE,RADIUS} from "./navigation.js";
 import {bodyBox} from "./maze-traversal.js";
 import {tilePoint} from "./exploration.js";
 
+// Walking onto a deck is a character action. Once aboard only the
+// carrier moves the root, while the actor keeps sampling the idle clip.
+export async function boardStep(host,translate,to) {
+  const actor=host.player(),p=actor.position;
+  const walk=Math.hypot(to.x-p.x,to.z-p.z)>.1;
+  if(walk) host.face(to);
+  host.gait?.(walk);
+  try {
+    await translate(actor,to,p.distanceTo(to)/90);
+  } finally {
+    if(host.current() && host.player()===actor) host.gait?.(false);
+  }
+  return host.current() && host.player()===actor;
+}
+
 // Keep original dock heights separate from the live deck's NAV overlay.
 export function pedalStops(world,t) {
   return [0,1].map(i=>{
@@ -18,16 +33,13 @@ export async function elevator(t,obj,host,translate) {
   if (to.y===null || from.y===null) return false;
   const center=obj.position.clone();
   center.y=from.y;
-  host.face(center);
-  await translate(actor,center,actor.position.distanceTo(center)/90);
+  if(!await boardStep(host,translate,center)) return false;
   const end=obj.position.clone();
   end.y+=to.y-from.y;
   await translate(obj,end,from.distanceTo(to)/60,[actor]);
   if (!host.current()) return false;
   host.layer(t.level=next);
-  host.face(to);
-  await translate(actor,to,actor.position.distanceTo(to)/90);
-  return host.current();
+  return boardStep(host,translate,to);
 }
 
 const heading=(a,b)=>new V(b.x-a.x,0,b.z-a.z).normalize();
@@ -76,8 +88,7 @@ export async function ride(world,t,obj,host,translate,linked,forward=false) {
     heading(points[i],points[i+1]).dot(approach)<heading(points[i],points[i-1]).dot(approach)?-1:1;
   const size=bodyBox(obj).getSize(new V());
   const radius=multi?144:Math.hypot(size.x,size.z)/2+30;
-  host.face(deck);
-  await translate(actor,deck.clone(),deck.distanceTo(origin)/90);
+  if(!await boardStep(host,translate,deck.clone())) return false;
   const start=i,layer=world.layers[t.level];
   let landing;
   async function leg(next) {
@@ -115,7 +126,6 @@ export async function ride(world,t,obj,host,translate,linked,forward=false) {
     host.notify("对岸无法落脚");
   }
   const to=landing??origin;
-  host.face(to);
-  await translate(actor,to,actor.position.distanceTo(to)/90);
-  return !!landing && host.current();
+  const arrived=await boardStep(host,translate,to);
+  return arrived && !!landing;
 }

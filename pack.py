@@ -13,7 +13,7 @@ from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "v0.1.3"
+VERSION = "v0.1.4"
 WIN = f"PAL3Web-{VERSION}-Windows-x64.zip"
 LINUX = f"PAL3Web-{VERSION}-Linux-Docker.tar.gz"
 LIST = "SOURCES.sha256"
@@ -95,9 +95,18 @@ def windows(source, folder, download=False):
     return files
 
 
+def packaged(files):
+    # Both platforms get the same readable copy, derived from the pinned guide.
+    guide = files["DEPLOY.md"].decode("utf-8")
+    guide = re.sub(r"^#{1,3} |^```(?:sh)?\n", "", guide, flags=re.MULTILINE)
+    guide = re.sub(r"\[([^]]+)\]\(([^)]+)\)", r"\1（\2）", guide)
+    guide = guide.replace("**", "").replace("`", "").replace("\n", "\r\n")
+    return {**files, "游玩说明.txt": guide.encode("utf-8-sig")}
+
+
 def write_windows(path, files):
     with ZipFile(path, "x") as archive:
-        for name, data in sorted(files.items()):
+        for name, data in sorted(packaged(files).items()):
             info = ZipInfo("PAL3Web/" + name, (2026, 1, 1, 0, 0, 0))
             info.create_system = 0
             info.external_attr = 32
@@ -107,7 +116,7 @@ def write_windows(path, files):
 def write_linux(path, files):
     with path.open("xb") as target, gzip.GzipFile(filename="", mode="wb", fileobj=target, mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w", format=tarfile.USTAR_FORMAT) as archive:
-            for name, data in sorted(files.items()):
+            for name, data in sorted(packaged(files).items()):
                 info = tarfile.TarInfo("PAL3Web/" + name)
                 info.size = len(data)
                 info.mode = 0o755 if name == "start.sh" else 0o644
@@ -115,6 +124,7 @@ def write_linux(path, files):
 
 
 def verify_archives(out, source, win):
+    source, win = packaged(source), packaged(win)
     with ZipFile(out / WIN) as archive:
         require(archive.namelist() == ["PAL3Web/" + k for k in sorted(win)], "unexpected ZIP members")
         for info in archive.infolist():

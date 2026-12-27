@@ -1,4 +1,4 @@
-# PAL3Web v0.1.3 部署说明
+# PAL3Web v0.1.4 游玩说明
 
 ## 一、全新部署
 
@@ -9,7 +9,7 @@
 **Linux x86-64**　安装 Docker Engine 和 Compose 插件，用有 Docker 权限的普通用户在下载目录执行以下命令，按提示输入本传目录的绝对路径。
 
 ```sh
-tar -xzf PAL3Web-v0.1.3-Linux-Docker.tar.gz
+tar -xzf PAL3Web-v0.1.4-Linux-Docker.tar.gz
 cd PAL3Web
 ./start.sh
 ```
@@ -18,9 +18,9 @@ cd PAL3Web
 
 ## 二、导入高精度模型包（可选）
 
-1. 模型包需自备，无需另装适配补丁。在运行服务的电脑上停止程序。Windows 双击 `stop.bat`，Linux 运行 `./start.sh stop`。
+1. 请准备包含五位主角、六款造型的高精度角色包（另行提供），无需另装适配补丁。在运行服务的电脑上停止程序。Windows 双击 `stop.bat`，Linux 运行 `./start.sh stop`。
 2. 解压模型包，把里面的 `resourcepacks` 文件夹放到 `server.py` 旁。从这里应能找到 `resourcepacks/hd-characters/manifest.json`，注意不要多套一层目录。
-3. 重新启动。打开「资源浏览 → 高清资源包」，点「全部启用 → 保存设置 → 刷新并应用」。完整包应显示「6 / 6 项生效」。在「进入游戏」或「模型查看」中选择「高精度模型」。
+3. 重新启动。打开「设置 → 高清资源包」，点「全部启用 → 保存设置 → 刷新并应用」。完整包应显示「6 / 6 项生效」。在「设置 → 画面设置」中取消「暂用原版」，将「角色模型」选为「高精度模型」。
 
 ## 三、旧版更新与存档
 

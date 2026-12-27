@@ -1,9 +1,12 @@
 import {jsonAsset,refreshReads,mediaRetry} from "./network.js";
 import {originalURL as assetURL} from "./resources.js";
 import "./viewport.js";
+import {siteMenu} from "./site-menu.js";
 import {fullscreenButton,exitFullscreen,setActive} from "./fullscreen.js";
 const $ = id => document.getElementById(id);
 const shapes = {
+  list:"M3 5h18M3 12h18M3 19h18",
+  settings:"M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M12 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   edit:"M15 5l4 4M4 20l5-1L21 7l-4-4L5 15zM13 20h8",
   swords:"M3 3l5 1 12 13-3 3L4 8zM14 20l6-6m-2 4 4 4M14 8l3-4 4-1-1 5-4 3M3 14l7 7m-8 1 8-8",
   map:"M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16",
@@ -40,6 +43,10 @@ document.querySelectorAll("[data-icon]").forEach(el => {
   if (el.title) el.setAttribute("aria-label", el.title);
 });
 for (const id of ["expand","storyFull","worldFull"]) fullscreenButton($(id));
+$("graphicsSettings").onclick=async()=>{
+  const {openGraphics}=await import("./graphics-panel.js");
+  openGraphics(document.body);
+};
 $("resourceSettings").onclick=async()=>{
   const {manageResources}=await import("./resource-manager.js");
   manageResources($("resourcePacks"));
@@ -288,10 +295,6 @@ async function tab(name, item=null) {
   leaveEditor=null;
   $("editor").hidden=name!=="editor";
   document.querySelector("main").classList.toggle("editing",name==="editor");
-  if (name==="menu" && !$("world").hidden && !$("journey").hidden) {
-    $("worldMenu").click();
-    return;
-  }
   exitFullscreen();
   const overlay=name==="game" || name==="menu" ? name : null;
   if (overlay) name="story";
@@ -360,7 +363,7 @@ async function tab(name, item=null) {
   }
 }
 for (const name of tabs) $(name+"Tab").onclick = () => tab(name);
-$("gameTab").parentElement.inert=false;
+siteMenu($);
 $("actorsMode").onclick=()=>tab("model");
 $("polMode").onclick=()=>tab("pol");
 function route() {

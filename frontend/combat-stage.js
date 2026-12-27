@@ -9,12 +9,16 @@ import {has} from "./combat-status.js";
 import {contactShadow} from "./contact-shadow.js";
 import * as THREE from "three";
 import {build} from "./scene-render.js";
+import {sceneWater} from "./scene-water.js";
+import {waterPreference} from "./scene-budget.js";
+import {sceneRules} from "./scene-packs.js";
 import {hdModels} from "./model-quality.js";
 import {outfit} from "./hd-models.js";
 import {makeGroup} from "./viewer.js";
 import {teleportMotion} from "./motion.js";
 import {attachSword,bladeTrail,socketMotion} from "./sword.js";
 import {presentation} from "./combat-presentation.js";
+import {fieldLight} from "./field-light.js";
 import {spellEffects} from "./combat-spells.js";
 import {abilityClip,approach,attackCues,bodyTick,bodyTime,face,hurtSound} from "./combat-physical.js";
 
@@ -60,6 +64,32 @@ export function arenaWater(root,groups,water,load) {
   };
 }
 
+// Keep the PAL3 animation clock independent of the optional water passes.
+export function arenaSurface(scene,root,data,code) {
+  const info={city:code.toUpperCase(),code:code.toUpperCase()};
+  const rules=sceneRules(info);
+  const slot=data.water?.slot??data.pondSlot;
+  if(slot==null || !rules.enabled || !rules.water) return;
+  const meshes=root.children.filter((m,i)=>data.groups[i].material===slot && m.material.uniforms?.base);
+  if(!meshes.length) return;
+  if(data.pondSlot!=null) {
+    const pondPhase={value:0},pondAmount={value:0};
+    for(const {material} of meshes) {
+      material.defines.PAL_POND=1;
+      Object.assign(material.uniforms,{pondPhase,pondAmount});
+    }
+    return {release(){pondAmount.value=0;},update(renderer,camera,now){
+      pondAmount.value=waterPreference()==="original"?0:.003;
+      pondPhase.value=now*.001*(rules.water.speed??1);
+    }};
+  }
+  const fx=sceneWater(scene,info,meshes,rules.water);
+  return {release:fx.release,stats:fx.stats,update(renderer,camera,now){
+    fx.animate(now*.001);
+    fx.prepare(renderer,camera);
+  }};
+}
+
 // Geometry stays in GameBox world coordinates. Keep motion data and textures
 // per encounter, but give repeated enemies their own deformable meshes.
 export function createStage(api,canvas,catalog,swords,options,actors,banner,sounds) {
@@ -73,7 +103,8 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
   let stopped=false,frame,finished=false,escaping=false,selected=[],onFrame;
   const playing=new Map();
   const views=new Map(),retired=new WeakMap(),direction=director(views,catalog,canvas);
-  const spells=spellEffects(scene,camera,catalog,read,texture,sounds);
+  const lights=fieldLight({},null,{value:true});
+  const spells=spellEffects(scene,camera,catalog,read,texture,sounds,{context:"battle",lights,renderer,views});
   const url=id=>assetURL("texture/"+catalog.pack+"/"+id);
   function read(path) {
     if (!requests.has(path)) requests.set(path,options.preload?options.preload(path,()=>api(path,()=>!stopped)):api(path,()=>!stopped));
@@ -95,20 +126,23 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     }));
     return textures.get(key);
   }
-  let backdrop,animateWater,sceneCode=arena.code;
+  let backdrop,animateWater,surface,sceneCode=arena.code;
   async function scenery(code=arena.code) {
     const path="combat/"+code;
     const data=await read(path);
     const [atlas,maps]=await Promise.all([texture(assetURL(path+"/light.webp"),"light"),
       Promise.all(data.maps.map(id=>texture(url(id),"world")))]);
     if (stopped || finished || escaping) return;
+    surface?.release();
     if (backdrop) backdrop.visible=false;
     sceneCode=code;
     backdrop=buildArena(data.groups,maps,atlas);
     // The starting frame is already available. Extra frames must never
     // suspend combat while offline or when a derivative cannot be decoded.
     animateWater=arenaWater(backdrop,data.groups,data.water,id=>texture(url(id),"world",false));
+    lights.bind(backdrop);
     scene.add(backdrop);
+    surface=arenaSurface(scene,backdrop,data,code);
   }
   function restingPose(a) {
     if (!a.hp) return "dead";
@@ -124,6 +158,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const actions=catalog.actions[a.model],poses=new Map();
     const wardrobe=new Map();
     const home=new THREE.Vector3(a.x,0,a.z);
+    const lighting={root,shade:new THREE.Color()};
     const pos=new THREE.Vector3(),foot=new THREE.Vector3();
     root.position.copy(home);
     face(root,a.angle);
@@ -257,7 +292,9 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         attachment.trail?.sample(tick,(view.script?.blade || view.swordTrail) && mesh.visible ? .25*clip.hz : 0);
       }
       const shade=selected.includes(a) ? .3+.18*Math.cos(now/120) : 1;
-      for (const part of pose.group.children) part.material.color?.setScalar(shade);
+      lighting.shade.setScalar(shade);
+      lights.illuminate(lighting,height*.5);
+      for (const part of pose.group.children) part.material.color?.copy(lighting.shade);
       const alpha=(view.script?.opacity??view.fade??1)*(has(a,22)?.44:1);
       if (pose.fixedTick==null && (pose.alpha!=null || alpha!==1) && pose.alpha!==alpha) {
         for (const {material,userData} of pose.group.children) {
@@ -329,7 +366,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         numbers.show("MISS","miss",missPoint,now);
       }
     }
-    const view={actor:a,root,numbers,home,orient,prepare,show,update,resume,resumePose,impact,clearReaction,weapon,is:model=>current===model};
+    const view={actor:a,root,get height(){return height;},numbers,home,orient,prepare,show,update,resume,resumePose,impact,clearReaction,weapon,is:model=>current===model};
     return view;
   }
   function draw(now) {
@@ -359,9 +396,10 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         job.hit(now);
         job.done();
       }
+      lights.prepare(renderer,camera,now/1000);
       for (const v of views.values()) v.update(absolute && v!==job.v?job.start:now);
       onFrame?.(now);
-      effects.render(now);
+      effects.render(now,surface);
       return;
     }
     const jobs=[...playing.values()];
@@ -369,9 +407,10 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     for (const job of jobs) job.tick(now);
     effects.update(now,direction.camera);
     spells.update(now);
+    lights.prepare(renderer,camera,now/1000);
     for (const view of views.values()) view.update(now);
     if (!finished) onFrame?.(now);
-    effects.render(now);
+    effects.render(now,surface);
   }
   const unwatch=watchRenderer(renderer,()=>effects?.resize());
   const observer=new ResizeObserver(()=>effects.resize());
@@ -436,13 +475,14 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       v.swordTrail=true;
       v.show(pose,false,at);
       effects.announce(cmd.spell.name,false,1000);
-      spells.start(program,source,targets,true,at);
+      const feedback=spells.start(program,source,targets,true,at,cmd);
       let done;
       const wait=new Promise(resolve=>{done=resolve;});
       absolute={v,rest,start,at,groups,body,work,done,wait,
         camera:source.sword.preview?effects.preview(source,cmd.own):null,
         hit(now) {
           const hits=resolveHit(1);
+          feedback?.(hits);
           others.forEach((o,i)=>o.impact(hits[i],reactions[i],now));
           for (const key of new Set(hits.flatMap(hit=>hit?.sounds??[]))) playSound(key);
         }};
@@ -462,6 +502,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
             const hits=resolveHit(1);
             others.forEach((o,i)=>o.impact(hits[i],reactions[i],now));
             for (const key of new Set(hits.flatMap(hit=>hit?.sounds??[]))) playSound(key);
+            return hits;
           }}));
       });
     }
@@ -475,9 +516,11 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const duration=Math.max(bodyDuration,work,script?.length??0);
     const cues=physical?attackCues(source,pose.events):[{at:work,hits:1}];
     let started=gameTime();
+    let spellFeedback;
     function beginEffects(at) {
       if (cmd.kind==="cast") effects.cast(source.ally,at);
-      if (program) spells.start(program,source,targets,cmd.range==="all",at);
+      if (physical) spells.strikes?.swing(v,pose,others,cues,at+travel);
+      if (program) spellFeedback=spells.start(program,source,targets,cmd.range==="all",at,cmd);
     }
     if (!combo) beginEffects(started);
     if (run) v.show(run);
@@ -532,6 +575,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         }
         const t=effectTime(groups,elapsed-(combo?2000:0));
         if (!source.hp && !combo) {
+          spellFeedback?.([]);
           script?.restore();
           v.root.position.copy(v.home);
           v.orient();
@@ -555,6 +599,9 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
           if (sound) playSound(sound);
           if (!hits) continue;
           const results=resolveHit(hits);
+          if (physical) spells.strikes?.contact(targets,results,now);
+          spellFeedback?.(results);
+          spellFeedback=null;
           if (explosion) for (const burst of explosion) spells.start(burst,source,[source],false,now);
           // Linker work times must not add another hit to the physical timeline.
           if (attachment) results.forEach((h,i)=>{
@@ -812,6 +859,9 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     cancel();
     unwatch();refreshReads();observer.disconnect();
     cancelAnimationFrame(frame);
+    surface?.release();
+    spells.dispose();
+    lights.dispose();
     effects?.dispose();
     direction.dispose();
     scene.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});

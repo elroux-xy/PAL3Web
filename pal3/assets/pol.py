@@ -92,7 +92,7 @@ def paired_panels(points, indices):
     return not pending
 
 
-def parse(raw, *, lighting=False, align_roof=False, split_panels=False, place=None):
+def parse(raw, *, lighting=False, align_roof=False, split_panels=False, place=None, trees=None):
     r = Reader(raw)
     magic, version = bytes(r.take(4)), r.integer()
     legacy = magic == b"R6HS"
@@ -170,6 +170,9 @@ def parse(raw, *, lighting=False, align_roof=False, split_panels=False, place=No
                 if paired:
                     batches[key]["frontOnly"] = True
             batch = batches[key]
+            if trees and (kind := trees.get(key[0].rsplit(".", 1)[0])):
+                # Keep section boundaries without undoing the material batch.
+                batch.setdefault("wood", dict(kind=kind, faces=[]))["faces"].append(nf)
             if lighting:
                 light = names[0].casefold() if layer else ""
                 batch.setdefault("lights", []).append((len(batch["xyz"])//3, light))

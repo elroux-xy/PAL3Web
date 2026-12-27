@@ -4,6 +4,7 @@ import * as THREE from "three";
 import {mechanisms,direct,mechanismLabel,reachMechanism} from "./maze.js";
 import {ground,placeOnFloor} from "./navigation.js";
 import {tilePoint} from "./exploration.js";
+import {spellEffects} from "./combat-spells.js";
 import {ScriptMachine} from "./sce.js";
 
 const V=THREE.Vector3;
@@ -15,7 +16,7 @@ export function mazeExplorer(world,camera,journey,state,host) {
   const zones=world.layers.map((l,i)=>jumpZones(world,i).map(rect=>({rect})));
   const props=new Map(world.scene.children.map(n=>[n.userData.objectId,n]));
   const jobs=new Set();
-  let busy=false,reacting=false,nearby,notice,preferred,stopped=false,shake=0;
+  let walking=false,busy=false,reacting=false,nearby,notice,preferred,stopped=false,shake=0;
   function notify(text) {
     $("worldMessage").textContent=text;
     clearTimeout(notice);
@@ -25,10 +26,57 @@ export function mazeExplorer(world,camera,journey,state,host) {
     if (stopped) return Promise.resolve();
     return new Promise(resolve=>jobs.add({duration,update,resolve,time:0}));
   }
+  // Town recovery plates are SCN walk-on events. Let their SCE control the
+  // timing, turns, target, stat changes and walk off the trigger rectangle.
+  const spring=objects.find(t=>t.recovery),textures=new Map();
+  if (spring) {
+    const stops=programs[spring.script].ops.filter(([,op])=>op===20).map(([,,args])=>
+      tilePoint(world.layers[spring.level],args.slice(1,3)));
+    if (stops.length===2) {
+      const [center,outside]=stops;
+      $("landing").add(new Option("全队回复台 · 台前","spring"));
+      journey.placements.set("spring",()=>({point:outside.clone(),level:spring.level,
+        heading:Math.atan2(outside.x-center.x,outside.z-center.z)}));
+    }
+  }
+  let effect,target,clock=0;
+  function texture(url) {
+    if (!textures.has(url)) textures.set(url,new THREE.TextureLoader().loadAsync(url).then(t=>{
+      t.colorSpace=THREE.SRGBColorSpace;
+      t.wrapS=t.wrapT=THREE.RepeatWrapping;
+      return t;
+    }));
+    return textures.get(url);
+  }
+  async function recover(op,id,x,y) {
+    const hero=host.hero(),p=hero.root.position;
+    if (op===20 && id===-1) {
+      const layer=world.layers[host.level()],to=tilePoint(layer,[x,y]),from=p.clone();
+      to.y=ground(layer,to.x,to.z);
+      if (to.y===null || to.distanceToSquared(from)<.01) return;
+      hero.face(to);
+      walking=true;
+      try {await tween(from.distanceTo(to)/80,f=>p.lerpVectors(from,to,f));}
+      finally {walking=false;}
+    }
+    if (op===71) walking=false;
+    if (op===142) target=new V(id,x,y);
+    if (op===144) target=p.clone();
+    if (op===143) {
+      effect??=spellEffects(world.scene,camera,host.game,host.api,texture,
+        {prepare:()=>{},play:host.sound},
+        {context:"story",lights:world.lights,renderer:host.renderer,placed:world.rituals.owns});
+      const data=await effect.prepare(-id);
+      if (!stopped && data) effect.spawn(data,{source:target??p.clone()},clock);
+      target=null;
+    }
+    if (op===54) host.party().partyCommand(host.game,op,[id,x]);
+  }
   const vm=new ScriptMachine(programs,(op,[id,x,y,z,time])=>{
     if (stopped) return;
     const obj=props.get(id);
     if (op===1) return tween(id);
+    if (spring && vm.script===spring.script && ![23,68].includes(op)) return recover(op,id,x,y);
     if (op===74) return maze.routes.climb(objects.find(t=>t.id===id),x);
     if (op===203 && id===-1) host.layer(x);
     if (op===21 && id===-1) {
@@ -66,7 +114,7 @@ export function mazeExplorer(world,camera,journey,state,host) {
   vm.scope=world.info.city.toLowerCase();
   vm.locals=state.locals;
   const maze=mechanisms(world,objects,state,camera,{
-    ...host,player:()=>host.hero().root,face:p=>host.hero().face(p),current:()=>!stopped,
+    ...host,gait:walk=>{walking=walk;},player:()=>host.hero().root,face:p=>host.hero().face(p),current:()=>!stopped,
     action:(clip,wait,move)=>host.hero().perform(clip,tween,wait,move),tween,notify,
     async react() {
       reacting=busy=true;
@@ -158,7 +206,10 @@ export function mazeExplorer(world,camera,journey,state,host) {
     }
   }
   function tick(dt,active) {
+    clock+=dt*1000;
+    effect?.update(clock);
     maze.tick(dt,(reacting || active && !busy) && !journey.locked);
+    if(busy) host.hero().stepPose(walking,dt);
     if (busy || jobs.size) {
       for (const j of jobs) {
         j.time+=dt;
@@ -173,6 +224,8 @@ export function mazeExplorer(world,camera,journey,state,host) {
     const p=host.hero().root.position;
     const step=maze.contact(dt);
     if (step) {interact(step,true);return;}
+    const shell=maze.shell(p);
+    if (shell && !shell.times) p.y=shell.pos[1]+26;
     const d=t=>p.distanceToSquared(new V(...t.pos));
     if (preferred && !maze.near(preferred)) preferred=null;
     nearby=preferred??objects.filter(t=>maze.near(t)).sort((a,b)=>d(a)-d(b))[0];
@@ -227,6 +280,8 @@ export function mazeExplorer(world,camera,journey,state,host) {
     },
     dispose() {
       stopped=vm.cancelled=true;
+      effect?.dispose();
+      for (const promise of textures.values()) promise.then(t=>t.dispose(),()=>{});
       delete $("worldView").dataset.mechanism;
       clearTimeout(notice);
       for (const j of jobs) j.resolve();

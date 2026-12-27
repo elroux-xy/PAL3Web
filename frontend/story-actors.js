@@ -70,6 +70,8 @@ export async function actorFactory(api,data,equipped) {
     let active,elapsed=0,loop=-1,hd=false;
     const obj={root,role,shade,auto:true,
       get body(){return active.group;},
+      get gaitClip(){return obj.action==="c02" || obj.action==="c03"?active.clip:null;},
+      get gaitTime(){return elapsed;},
       prepareWeapon(name){
         if (actions.get(role+name)?.hands.length)
           return weapon(equipped(owners.get(role)),name)?.pending;

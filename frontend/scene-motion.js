@@ -182,7 +182,7 @@ function skeletalMotion(root,data) {
 export function actorMotion(root,data) {
   if (data.bones) return skeletalMotion(root,data);
   const clip=createClip(data),meshes=root.children.slice();
-  return seconds=>{
+  const sample=seconds=>{
     const time=(seconds*clip.hz)%clip.duration;
     meshes.forEach((mesh,i)=>{
       const attr=mesh.geometry.attributes.position;
@@ -191,6 +191,8 @@ export function actorMotion(root,data) {
       attr.needsUpdate=true;
     });
   };
+  sample.clip=clip;
+  return sample;
 }
 
 // SCN patrol coordinates can extend into a wall. Only repair a monster
