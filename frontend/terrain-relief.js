@@ -1,7 +1,8 @@
 // Only the visual pass may use the extra vertices. Keep even duplicated POL
 // edges at UV charts, lightmap islands, material boundaries and open borders.
 import * as T from "three";
-import {ground} from "./navigation.js";
+import {unpack} from "./pol.js";
+import {ground,TILE} from "./navigation.js";
 
 const cache=new Map(),limit=2*1024*1024;
 let bytes=0;
@@ -16,35 +17,34 @@ function remember(key,entry) {
   cache.set(key,entry);
 }
 
-// Count coincident edges across the whole model. A seam can have distinct
-// indices at identical positions. Only *indexed* neighbours may actually bend.
+// Use numeric position buckets to veto coincident edges, including edges on
+// other materials. A bucket collision can only veto a split: the actual pair
+// must still use the same two indices in reverse in a single POL group.
 function interior(main,candidates) {
-  const vertices=new Map(),edges=new Map(),pairs=[];
-  const eligible=new Set(candidates);
-  // Index only candidate vertices. The rest can invalidate a seam, never
-  // introduce one. Skip unusually large or unfamiliar replacements.
-  if(main.children.reduce((n,m)=>n+m.geometry.index.count,0)>300000) return [];
-  for(const mesh of [...candidates,...main.children.filter(m=>!eligible.has(m))]) {
-    const selected=eligible.has(mesh);
+  const pairs=new Map(),edges=new Map();
+  if(main.children.reduce((n,m)=>n+m.geometry.index.count,0)>300000) return pairs;
+  for(const mesh of [...candidates.keys(),...main.children.filter(m=>!candidates.has(m))]) {
+    const selected=candidates.has(mesh);
     const {index,attributes:{position:p}}=mesh.geometry;
-    if(!p || !index || index.count%3) return [];
-    const ids=[];
+    if(!p || !index || index.count%3) return new Map();
+    const ids=new Uint32Array(p.count);
     for(let i=0;i<p.count;i++) {
-      const k=[p.getX(i),p.getY(i),p.getZ(i)].join(",");
-      if(selected && !vertices.has(k)) vertices.set(k,vertices.size);
-      ids.push(vertices.get(k));
+      const x=Math.round(p.getX(i)*64),y=Math.round(p.getY(i)*64),z=Math.round(p.getZ(i)*64);
+      ids[i]=(Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))&0x3ffffff;
     }
-    for(let i=0;i<index.count;i+=3) for(let j=0;j<3;j++) {
-      const a=index.getX(i+j),b=index.getX(i+(j+1)%3),c=index.getX(i+(j+2)%3);
+    const triangles=index.array;
+    for(let i=0;i<triangles.length;i+=3) for(let j=0;j<3;j++) {
+      const a=triangles[i+j],b=triangles[i+(j+1)%3],c=triangles[i+(j+2)%3];
       const x=ids[a],y=ids[b];
-      if(x===undefined || y===undefined) continue;
-      const key=Math.min(x,y)*4294967296+Math.max(x,y);
+      const key=Math.min(x,y)*0x4000000+Math.max(x,y);
       const edge=edges.get(key);
-      if(edge===undefined) {if(selected) edges.set(key,{mesh,i,a,b,c});}
-      else if(edge) {
+      if(edge===undefined) {
+        if(selected && x!==y) edges.set(key,{mesh,i,a,b,c});
+      } else if(edge) {
         if(!edge.mate && mesh===edge.mesh && a===edge.b && b===edge.a && edge.i!==i) {
           edge.mate={i,c};
-          pairs.push(edge);
+          if(!pairs.has(mesh)) pairs.set(mesh,[]);
+          pairs.get(mesh).push(edge);
         } else {
           edge.seam=true;
           edges.set(key,null);
@@ -52,24 +52,59 @@ function interior(main,candidates) {
       }
     }
   }
-  return pairs.filter(e=>!e.seam);
+  return pairs;
 }
 
-function refine(main,candidates,high,layers) {
+// Use the unmodified resource layers. A restored save, drained channel or
+// moving platform may have rewritten the live NAV before the first draw.
+function protection({layers,exits=[],mechanisms={}}) {
+  const floors=layers.map(({x,z,w,h,heights})=>({x,z,w,h,heights:unpack(heights,Float32Array)}));
+  const zones=[];
+  for(const {level,rect} of [...exits,...(mechanisms.jumpAreas??[])]) {
+    const layer=floors[level];
+    if(!layer || !rect) continue;
+    const [a,b,c,d]=rect;
+    zones.push([layer.x+(a-2)*TILE,layer.z+(b-2)*TILE,layer.x+(c+3)*TILE,layer.z+(d+3)*TILE]);
+  }
+  for(const obj of mechanisms.objects??[]) {
+    for(const [x,,z] of [obj.pos,...obj.path]) zones.push([x-36,z-36,x+36,z+36]);
+  }
+  return (start,axis,length)=>{
+    // Check the whole crease, including ends and the adjacent row of
+    // tiles, so a long edge cannot cross a doorway between two samples.
+    const n=Math.ceil(length/TILE);
+    for(let i=0;i<=n;i++) {
+      const t=i*length/n,x=start.x+axis.x*t,y=start.y+axis.y*t,z=start.z+axis.z*t;
+      for(const zone of zones)
+        if(x>=zone[0] && z>=zone[1] && x<=zone[2] && z<=zone[3]) return true;
+      for(const floor of floors) for(let u=-1;u<=1;u++) for(let v=-1;v<=1;v++) {
+        const h=ground(floor,x+u*TILE,z+v*TILE);
+        if(h!==null && y-h>=-40 && y-h<=64) return true;
+      }
+    }
+    return false;
+  };
+}
+
+function refine(main,candidates,high,layout) {
   const output=[],v=new T.Vector3(),u=v.clone(),edge=v.clone(),left=v.clone(),right=v.clone();
-  const pairs=interior(main,candidates);
-  let remaining=high?960:320,size=0,count=0;
-  for(const mesh of candidates) {
+  if(!layout.layers.length) return {output,bytes:0,count:0};
+  const pairs=interior(main,candidates),protectedEdge=protection(layout);
+  let remaining=high?960:320,size=0,count=0,buildings=0;
+  for(const [mesh,kind] of candidates) {
+    const building=kind==="building";
+    const minLength=(high?26:56)+(building?12:0);
+    const maxOffset=building?(high?1.25:.7):(high?3.2:1.8);
     const {attributes,index}=mesh.geometry,p=attributes.position;
     const splits=new Map(),extra=[];
-    for(const e of pairs) {
+    for(const e of pairs.get(mesh)??[]) {
       if(!remaining) break;
-      if(e.mesh!==mesh || splits.has(e.i) || splits.has(e.mate.i)) continue;
+      if(e.seam || splits.has(e.i) || splits.has(e.mate.i)) continue;
       const {a,b,c,mate}=e;
       u.fromBufferAttribute(p,a);
       edge.fromBufferAttribute(p,b).sub(u);
       const length=edge.length();
-      if(length<(high?26:56) || length>310) continue;
+      if(length<minLength || length>310) continue;
       edge.normalize();
       left.fromBufferAttribute(p,c).sub(u).cross(edge);
       right.fromBufferAttribute(p,mate.c).sub(u).cross(edge).negate();
@@ -77,18 +112,13 @@ function refine(main,candidates,high,layers) {
       if(height<10 || height<length*.12) continue;
       left.normalize();right.normalize();
       const cos=left.dot(right);
-      if(cos<.55 || cos>.998 || Math.max(Math.abs(left.y),Math.abs(right.y))>.8) continue;
-      // Exclude folds near NAV landings even on steep sloped banks.
-      v.copy(u).addScaledVector(edge,.5*length);
-      if(layers.some(layer=>{
-        const h=ground(layer,v.x,v.z);
-        return h!==null && Math.abs(h-v.y)<40;
-      })) continue;
+      if(cos<(building ? .76 : .55) || cos>.998 || Math.max(Math.abs(left.y),Math.abs(right.y))>.8) continue;
+      if(protectedEdge(u,edge,length)) continue;
       // Round the fold towards the intersection of the two tangent planes.
       // Bound lateral travel by both triangle altitudes. Never raise a foot.
       const normal=left.add(right).normalize();
       const sign=-Math.sign(v.fromBufferAttribute(p,c).sub(u).dot(normal));
-      const move=sign*Math.min(high?3.2:1.8,Math.min(height,length)*.085*Math.sqrt(1-cos));
+      const move=sign*Math.min(maxOffset,Math.min(height,length)*.085*Math.sqrt(1-cos));
       normal.y=0;
       if(!Number.isFinite(move) || !move) continue;
       const mid=p.count+extra.length;
@@ -98,6 +128,12 @@ function refine(main,candidates,high,layers) {
       remaining--;
     }
     if(!extra.length) continue;
+    const extraBytes=Object.values(attributes).reduce((n,a)=>n+(p.count+extra.length)*a.itemSize*a.array.BYTES_PER_ELEMENT,0)
+      +(index.count+splits.size*3)*4;
+    if(size+extraBytes>limit) {
+      remaining+=extra.length;
+      continue;
+    }
     const attrs={};
     for(const [name,attr] of Object.entries(attributes)) {
       const n=attr.itemSize,arr=new attr.array.constructor((p.count+extra.length)*n);
@@ -123,14 +159,15 @@ function refine(main,candidates,high,layers) {
     output.push({slot:main.children.indexOf(mesh),attrs,indices});
     size+=indices.byteLength;
     count+=extra.length;
+    if(building) buildings+=extra.length;
   }
-  return {output,bytes:size,count};
+  return {output,bytes:size,count,buildings};
 }
 
-export function terrainRelief(main,candidates,revision,quality,layers) {
-  const key="fold1/"+revision+"/"+quality;
+export function terrainRelief(main,candidates,revision,quality,layout) {
+  const key="fold2/"+revision+"/"+quality;
   const hit=cache.has(key);
-  const entry=cache.get(key)??refine(main,candidates,quality==="enhanced",layers);
+  const entry=cache.get(key)??refine(main,candidates,quality==="enhanced",layout);
   if(entry.bytes>limit || !entry.count) return;
   if(!hit && revision.startsWith("/r/")) remember(key,entry);
   const active=[];
@@ -159,7 +196,7 @@ export function terrainRelief(main,candidates,revision,quality,layers) {
       source.add(mesh);
       active.push({source,mesh});
     }
-    return {dispose,hit,edges:entry.count,bytes:entry.bytes};
+    return {dispose,hit,edges:entry.count,buildings:entry.buildings,bytes:entry.bytes};
   } catch(error) {
     dispose();
     throw error;

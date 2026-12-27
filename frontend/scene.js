@@ -19,7 +19,7 @@ import {menuTestState} from "./game-state.js";
 import {fieldFeedback} from "./field-feedback.js";
 import {fieldItems} from "./field-items.js";
 import {explorerPortrait} from "./field-hud.js";
-import {loadWorld,landscapePreview} from "./scene-render.js";
+import {loadWorld,landscapePreview,exploreFocus} from "./scene-render.js";
 import {exhibit,grade} from "./pawnshop.js";
 import {exitGap,adjacentScenes} from "./scene-stream.js";
 import {previewNpcs,eventControls} from "./npc-preview.js";
@@ -334,13 +334,14 @@ export async function explore(api,getTheater,music) {
     pickups?.refresh(party);
     if (view.clientWidth) start();
   });
-  function follow() {hero.follow(camera,world.obstacles);}
+  function follow() {hero.follow(camera);}
   function draw() {
     if (!world || !view.clientWidth) return;
     const x=camera.position.x,shake=maze?.shake;
     try {
       // SCE 118 is a render offset. It must survive follow() but never drift.
       if (shake) camera.position.x+=shake;
+      exploreFocus(world,mode==="hero" && !items?.focus?hero?.root:null);
       world.woods?.follow(mode==="hero"?hero?.root:null);
       world.plants?.follow(mode==="hero" && !maze?.busy?hero?.root:null,level);
       world.snow?.follow(mode==="hero" && !maze?.busy?hero:null,level);
@@ -775,7 +776,7 @@ export async function explore(api,getTheater,music) {
     message.textContent="正在组装场景…";
     const active=()=>token===serial;
     try {
-      const model=await loadWorld(adjacent.load,info,active,s=>{if (active()) message.textContent=s;},
+      const model=await loadWorld(adjacent.load,{...info,explorer:true},active,s=>{if (active()) message.textContent=s;},
         (scene,bounds)=>{
           if (!active() || !view.clientWidth) return;
           landscapePreview(renderer,scene,bounds,info);

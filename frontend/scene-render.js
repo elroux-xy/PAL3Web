@@ -122,12 +122,27 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
           // Only fade raised scenery on the camera side of the hero.
           // Measure the opening perpendicular to the sightline, in world units.
           float slope=abs(normalize(cross(dFdx(worldPoint),dFdy(worldPoint))).y);
-          if (cutaway.w>0. && worldPoint.y>cutaway.y+6.) {
-            vec3 delta=worldPoint-cutaway.xyz;
-            vec3 axis=normalize(cameraPosition-cutaway.xyz);
-            if (dot(delta.xz,axis.xz)>8. && (slope<.93 || delta.y>75.)) {
+          // Story uses its native near plane. Exploration keeps near=1:
+          // narrow the opening towards the lens instead of clipping the
+          // entire foreground. Keep supporting floors and the far side.
+          bool orbit=cutaway.w>1.5;
+          vec3 delta=worldPoint-cutaway.xyz;
+          // At a closed door the lower panel can project behind the
+          // chest plane while still being in front of the player's legs.
+          bool upright=slope<.48;
+          float minY=orbit?(upright?-49.:-42.):6.;
+          if (cutaway.w>0. && delta.y>minY) {
+            vec3 view=cameraPosition-cutaway.xyz;
+            float distanceToEye=max(length(view),.01);
+            vec3 axis=view/distanceToEye;
+            float along=dot(delta,axis);
+            float forward=dot(delta.xz,axis.xz);
+            bool between=upright ? forward>0. : along>1.;
+            bool front=orbit ? view.y>0. && between && along<distanceToEye : forward>8.;
+            if (front && (slope<.93 || delta.y>(orbit?36.:75.))) {
               float radius=length(cross(delta,axis));
-              float coverage=smoothstep(38.,100.,radius);
+              float width=orbit?max(.08,1.-along/distanceToEye):1.;
+              float coverage=smoothstep(orbit?46.:38.,100.,radius/width);
               float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
               if (coverage<threshold) discard;
             }
@@ -210,6 +225,15 @@ function terrainOrder(main,groups,total,rank) {
   return new Set([...scores.keys()].sort((a,b)=>scores.get(b)-scores.get(a)));
 }
 
+// Set on every draw so changing modes, following an item or switching
+// heroes cannot leave the previous focus punched into the scenery.
+export function exploreFocus(world,root) {
+  if(!world.cutaway) return;
+  const point=world.cutaway.value;
+  if(!root?.visible) point.w=0;
+  else point.set(root.position.x,root.position.y+48,root.position.z,2);
+}
+
 // Draw the actual baked terrain while the remaining props, actors and effects load.
 // Keep this camera independent of the live explorer and scripted cameras.
 export function landscapePreview(renderer,scene,bounds,info) {
@@ -282,7 +306,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     // encoded terrain, NAV, CVD or material payload in the frame callbacks.
     const {water:frames,waterInterval=50}=data;
     const lazyModels=new Map(),lazyMotions=new Map();
-    const cutaway=info.journey && !info.indoor ? {value:new THREE.Vector4(0,0,0,0)} : null;
+    const cutaway=info.explorer || info.journey && !info.indoor ? {value:new THREE.Vector4(0,0,0,0)} : null;
     let failed=0,done=0;
     const total=data.materials.length;
     // Keep the original material slots for water, CVD tracks and cloned objects.
@@ -480,8 +504,12 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
         // The spinning star in both Yujian Hall layouts has a graded
         // alpha channel. A foliage-style cutout punches through the disc.
         const parts=data.models[obj.key],star=/^q04p?\/_01\.cvd$/.test(obj.key);
+        // Include scenery such as animated gates and tall POL props in
+        // exploration. Never cut out pickups, mechanisms underfoot or VFX.
+        const cover=obj.door || info.explorer && !star && (obj.general ||
+          obj.playback==="ambient" || obj.playback==="loop" || obj.playback==="rest" && !obj.key.startsWith("item/"));
         instance=build(star?parts.map(p=>p.blend===1?{...p,blend:0,vertexAlpha:true}:p):parts,
-          maps,null,enabled,obj.door?cutaway:null,shade);
+          maps,null,enabled,cover?cutaway:null,shade);
         models.set(obj.key,instance);
       }
       instance.userData=obj;
@@ -546,8 +574,8 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     }
     const streams=[];
     const names=data.groups.map(g=>data.materials[g.material]?.path.split("/").pop().split(".")[0].toLowerCase()??"");
-    // Filter only the follow camera's static POL list. Keep solid terrain,
-    // dynamic objects and doors, including other alpha-tested surfaces.
+    // Keep the original obstacle inventory for scene diagnostics and
+    // interaction checks. Orbit distance no longer depends on ray hits.
     const obstacles=scene.children.filter(obj=>obj!==people && obj!==main);
     main.children.forEach((mesh,i)=>{
       if (info.indoor || !cameraPlant(names[i],data.groups[i].blend)) obstacles.push(mesh);
@@ -608,7 +636,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     rituals=sceneEffects(scene,data.effects,maps,key=>
       data.models[key] && build(data.models[key],maps,null,enabled),ambient);
     lights.bind(main);
-    if(rules.enabled) surfaces=fieldSurfaces(main,info,names,assetURL(scenePath(info)),layers);
+    if(rules.enabled) surfaces=fieldSurfaces(main,info,names,assetURL(scenePath(info)),data);
     if(rules.enabled && !info.indoor) {
       plants=scenePlants(info,scene,main,names,layers,data.plants,people,atlas,enabled);
       wildlife=sceneWildlife(info,scene,main,names,layers,people,waterMeshes,waterFX,plants);
