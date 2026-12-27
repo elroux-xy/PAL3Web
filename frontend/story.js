@@ -229,7 +229,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   for (const id of [...Object.values(data.emotes)]) new Image().src=texture(id);
   let world,layer,code,vm,serial=0,elapsed=0,paused=false,hidden=false,busy=false;
   const rounds=storyMiniGames(box,api,game,sounds,serviceMusic,()=>paused || hidden);
-  let waitLine,nextPage,waitMovie,avatar,shake=0,fast=false,objective,nearby,lockZone;
+  let waitLine,nextPage,waitMovie,avatar,shake=0,objective,nearby,lockZone;
   let caption=null;
   const cameraStack=[];
   let shot,allowInput=false,controlled=false,follow=false,autoTime=0,resumeAudio=false;
@@ -626,7 +626,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     status.textContent="";
   }
   function film(name) {
-    fast=false; // Fast-forward ends at the film, before the next scene fades in.
     const resume=!audio.paused;
     audio.pause();
     return new Promise(resolve=>{
@@ -714,7 +713,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   async function showCaption(name,count) {
     if (count<=0) return;
     const owner=vm;
-    fast=false;
     poem.src=texture(data.captions[name]);
     await poem.decode();
     if (owner!==vm) return;
@@ -766,7 +764,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     lineActor=null;
     caption=null;
     line.hidden=poem.hidden=true;
-    $("storyHint").textContent="点击画面或按空格快进当前动作";
+    $("storyHint").textContent="剧情播放中 · 可在顶部调节速度";
     done(response);
   }
   function showEmoji(a,n) {
@@ -1040,7 +1038,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       }
       case 65:return ui.choose("请选择",args);
       case 76:{
-        fast=false;
         const answer=dialogue(x,true);
         reaction.start(paused || hidden);
         $("storyHint").textContent="点击或按空格回应 · 等待倒计时结束可保持沉默";
@@ -1080,7 +1077,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 106:return encamp(game,state,x);
       case 107:case 129:case 112:{
         const owner=vm;
-        controls.cancel();fast=false;
+        controls.cancel();
         return rounds.play(owner,op,x).finally(()=>{
           if (op!==112 && vm===owner && !owner.cancelled) serviceMusic(song??"NONE");
         });
@@ -1231,7 +1228,14 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         curtain.backgroundColor=white?"white":"";
         return tween(white?3:.7,t=>{curtain.opacity=op===69 || op===81?t:1-t;});
       }
-      case 71:case 221:stand(actor(x));break;
+      case 71:stand(actor(x));break;
+      case 221:{
+        const a=actor(x);
+        const tail=(a.clip??a).resumeHold?.();
+        if (tail) return tween(tail);
+        stand(a);
+        break;
+      }
       case 72:return showEmoji(actor(x),y);
       case 79:{
         // The Q01 result scripts transfer back to YA before their WAV ends.
@@ -2558,7 +2562,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     resize();
     trip.pilot.view(camera);
     $("storyHint").textContent="A / D 或左右键掌舵 · W / S 或上下键换挡 · 1–4 选挡 · 0 原速 · P 暂停";
-    fast=false;
   }
   function advanceVoyage(dt) {
     const {pilot}=voyage;
@@ -2659,7 +2662,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     busy=true;
     hud.hide();controls.cancel();goal=null;
     actions.hidden=true;
-    $("storyHint").textContent="点击画面或按空格快进当前动作";
+    $("storyHint").textContent="剧情播放中 · 可在顶部调节速度";
     const script=vm;
     const speaker=nearby;
     if (speaker) speaker.userData.speaking=true;
@@ -2671,7 +2674,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       if (script!==vm || script.cancelled) return;
       // M10/1005 walks everyone off screen (201), then repositions only the leader.
       if (mapKey==="m10_5" && id===1005 && stage()===50100) player.root.visible=true;
-      busy=false;fast=false;
+      busy=false;
       if (voyage?.pilot) {
         progress();
         return;
@@ -2737,7 +2740,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     hud.reset();controls.cancel();
     entryDoor=null;
     resetOnArrival.clear();
-    busy=paused=started=allowInput=controlled=fast=resumeAudio=jumping=false;
+    busy=paused=started=allowInput=controlled=resumeAudio=jumping=false;
     ui.pause(hidden);
     shake=elapsed=jumpHeight=0;goal=null;
     $("storyPause").textContent="暂停";
@@ -2784,7 +2787,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       if (first && entry.id!==515 && entry.id!==237) dispatch(21,[-1,...first[2].slice(1,3)]);
       await vm.run(entry.id,0,block.departure);
       if (owner!==vm) return;
-      fast=false;
       if (entry.voyage) {
         if (!voyage) {
           $("sideResult").textContent="暂不出发";
@@ -2921,7 +2923,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
           const origin=p.clone();
           busy=jumping=true;
           hud.hide();
-          fast=false;
           player.play("c04",1);
           if (!q.lotus) player.root.rotation.y=Math.atan2(q.x-p.x,q.z-p.z);
           goal.points.shift();
@@ -2997,8 +2998,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (paused || hidden || jumping || rounds.active || !$("fieldPanel").hidden || fighting) return;
     if (waitMovie) waitMovie();
     else if (waitLine) nextLine();
-    else if (busy) fast=true;
-    else interact({space});
+    else if (!busy) interact({space});
   }
   function playback() {
     const off=paused || hidden;
@@ -3181,7 +3181,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     else {
       if (document.documentElement.classList.contains("waitingResource")) render();
       else if (started) captureProgress(true);
-      wheel.clear();fast=false;
+      wheel.clear();
     }
     visibility(true);
   });
@@ -3197,8 +3197,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (waitMovie) return;
     scale.frame(now);
     sounds.tick(delta,camera.position,port || practice?.voyage);
-    if (waitLine) fast=false;
-    const seconds=dt*(busy && !jumping ? fast ? 24 : Number($("storySpeed").value) : 1);
+    const seconds=dt*(busy && !jumping ? Number($("storySpeed").value) : 1);
     elapsed+=seconds;
     for (const job of jobs) {
       job.t+=job.realTime?dt:seconds;

@@ -1641,10 +1641,6 @@ export function gameMenu(data,dialog,story) {
       if (index) requestSlot(index);
     });
     button(controls,"画面设置",()=>openGraphics(dialog));
-    const speed=$("storySpeed"),select=speed.cloneNode(true);
-    select.removeAttribute("id");select.value=speed.value;
-    select.oninput=()=>{speed.value=select.value;speed.dispatchEvent(new Event("change"));};
-    controls.append(select);
   }
   function latestAuto() {
     try {return autoHistory(story.validateSave).find(s=>s.save)?.index;}
