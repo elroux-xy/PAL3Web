@@ -1,3 +1,5 @@
+import {fieldLens} from "./field-depth.js";
+import {fieldSurfaces,surfaceShader} from "./field-surfaces.js";
 import {requiredTexture} from "./network.js";
 import {textureLease,poseBudget,smallDevice} from "./scene-budget.js";
 import {sceneRules} from "./scene-packs.js";
@@ -49,7 +51,7 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
         varying vec4 vertexTint;
       #endif
       varying vec2 diffuseUV, lightUV;
-      #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR)
+      #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR) || defined(PAL_SURFACE)
         varying vec3 worldPoint;
       #endif
       void main(){
@@ -78,7 +80,7 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
         #endif
         diffuseUV=uv;
         lightUV=uvLight;
-        #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR)
+        #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR) || defined(PAL_SURFACE)
           worldPoint=(modelMatrix*local).xyz;
         #endif
         gl_Position=projectionMatrix*modelViewMatrix*local;
@@ -98,6 +100,9 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
         ${starSight}
       #endif
       uniform bool enabled, cutout;
+      #ifdef PAL_SURFACE
+        ${surfaceShader}
+      #endif
       uniform float brightness;
       #ifdef TINT
         varying vec4 vertexTint;
@@ -106,7 +111,7 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
       #ifdef FIELD
         uniform vec4 cutaway;
       #endif
-      #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR)
+      #if defined(FIELD) || defined(PAL_FILL) || defined(PAL_SNOW) || defined(PAL_STAR) || defined(PAL_SURFACE)
         varying vec3 worldPoint;
       #endif
       #ifdef PAL_FILL
@@ -135,6 +140,9 @@ function surface(map, atlas, enabled, blend, cutaway, brightness, part) {
           vec4 tex=texture2D(base,diffuseUV);
         #endif
         if(cutout && tex.a<.45) discard;
+        #ifdef PAL_SURFACE
+          tex.rgb=detail(tex,diffuseUV,worldPoint);
+        #endif
         #ifdef PAL_WOOD
           tex.rgb*=woodTint;
         #endif
@@ -224,10 +232,13 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
   const maps=[],poses=new Map();
   const scene=new THREE.Scene(), people=new THREE.Group(), enabled={value:true};
   const lease=textureLease();
-  let atlas,placeholder,waterFX,details,ambient,rituals,snow,plants,woods,wildlife,disposed=false;
+  const lens=fieldLens();
+  let atlas,placeholder,waterFX,details,ambient,rituals,snow,plants,woods,wildlife,surfaces,disposed=false;
   function dispose() {
     if(disposed) return;
     disposed=true;
+    lens.dispose();
+    surfaces?.dispose();
     wildlife?.dispose();
     woods?.dispose();
     plants?.dispose();
@@ -580,6 +591,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     const hull=data.hull && build(data.hull,maps,null,enabled);
     if(hull) {hull.visible=false;scene.add(hull);}
     function prepareFrame(renderer,camera,shade) {
+      surfaces?.prepare(renderer);
       posesLOD.camera(camera);
       details?.prepare(camera,renderer);
       snow?.prepare(renderer,camera,previous);
@@ -596,6 +608,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     rituals=sceneEffects(scene,data.effects,maps,key=>
       data.models[key] && build(data.models[key],maps,null,enabled),ambient);
     lights.bind(main);
+    if(rules.enabled) surfaces=fieldSurfaces(main,info,names,assetURL(scenePath(info)),layers);
     if(rules.enabled && !info.indoor) {
       plants=scenePlants(info,scene,main,names,layers,data.plants,people,atlas,enabled);
       wildlife=sceneWildlife(info,scene,main,names,layers,people,waterMeshes,waterFX,plants);
@@ -645,7 +658,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     const stats=[data.faces.toLocaleString()+" 面",data.atlas.count.toLocaleString()+" 张光照图",
       (instances.filter(o=>!o.npc && !o.dormant).length)+" 件物件",people.children.length+" 个角色"];
     if (missing) stats.push(missing+" 项缺失");
-    const world={scene,main,ambient,lights,rituals,snow,plants,woods,wildlife,obstacles,contacts,hull,hullBar:data.hullBar,prepareFrame,waterFX,poseStats:posesLOD.stats,npcInit:data.npcInit,camps:data.camps,mechanisms:data.mechanisms,bee:data.bee,earthOrb:data.earthOrb,treasures:data.treasures,pickups:data.pickups.map(t=>({...t,kind:24})),
+    const world={scene,main,lens,surfaces,ambient,lights,rituals,snow,plants,woods,wildlife,obstacles,contacts,hull,hullBar:data.hullBar,prepareFrame,waterFX,poseStats:posesLOD.stats,npcInit:data.npcInit,camps:data.camps,mechanisms:data.mechanisms,bee:data.bee,earthOrb:data.earthOrb,treasures:data.treasures,pickups:data.pickups.map(t=>({...t,kind:24})),
       shadeActor,ambientSounds:data.ambientSounds,
       fog:data.poisonFog && {file:data.poisonFog,map:maps[data.poisonFog.material]},openDoor,breakChest,playObject,exits:data.exits,info,people,layers,bounds,enabled,cutaway,dispose,animate,stats:stats.join(" · ")};
     data=null;

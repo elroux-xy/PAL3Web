@@ -279,12 +279,14 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     return offset.setFromSphericalCoords(length,rad(90+pitch),rad(-yaw));
   }
   function setCamera([yaw,pitch,length,x,y,z]) {
+    world?.lens.cut();
     dockFocus=actorFocus=null;
     follow=false;
     shot={yaw,pitch,length};
     center.set(x,y,z).sub(orient(yaw,pitch));
   }
   function defaultCamera() {
+    world?.lens.cut();
     dockFocus=actorFocus=null;
     if (!inRoom()) {
       follow=true;
@@ -332,8 +334,14 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     });
     showHull(world,steering()?.pilot,camera);
     if(hdModels) actorShadows(renderer,world.scene,camera);
-    if (items) items.draw(renderer,camera,player?.root);
-    else renderer.render(world.scene,camera);
+    world.lens.draw(renderer,camera,()=>{
+      if (items) items.draw(renderer,camera,player?.root);
+      else renderer.render(world.scene,camera);
+    },{boat:steering()?.pilot?.box,hull:world.hull,object:dockFocus,locked:actorFocus,
+       speaker:waitLine && !line.hidden?lineActor:null,
+       leader:follow && !items?.focus && !waitLine?player?.root:null,
+       pivot:items?.focus??(worldTurn.x || worldTurn.y || worldTurn.z?null:center),
+       distance,paused:dialog.open || paused || !!waitMovie || !$("fieldPanel").hidden});
   }
   waterSelector($("storyWater"),render);
   let restoringScene=false,entryDoor;
@@ -651,8 +659,18 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       });
     });
   }
+  let lineActor;
+  function speakingRoot(name) {
+    if(!name) return;
+    for(const [id,a] of actors) {
+      const role=id===-1 || id===11?0:id;
+      if(a.root.visible && (game.heroes[role]?.name===name || id===5 && name==="花楹")) return a.root;
+    }
+    return world?.people.children.find(n=>n.visible && n.userData.talk?.name===name);
+  }
   function dialogue(text,timed=false) {
     const {speaker,pages}=dialoguePages(text,timed);
+    lineActor=speakingRoot(speaker);
     $("who").textContent=speaker;
     const words=$("words");
     let highlight=false,index=0;
@@ -745,6 +763,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     reaction.close();
     const done=waitLine;
     waitLine=null;
+    lineActor=null;
     caption=null;
     line.hidden=poem.hidden=true;
     $("storyHint").textContent="点击画面或按空格快进当前动作";
@@ -1181,6 +1200,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 39:{
         const view=cameraStack.pop();
         if (view) {
+          world?.lens.cut();
           shot=view.shot;center.copy(view.center);follow=view.follow;
           actorFocus=view.actorFocus;dockFocus=view.dockFocus;
         }
@@ -2700,7 +2720,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     $("sideEnding").hidden=true;
     reaction.close();
     waitMovie?.();waitLine?.();
-    waitLine=nextPage=null;avatar=null;caption=null;
+    waitLine=nextPage=lineActor=null;avatar=null;caption=null;
     sounds.reset();
     actors.get(5).changeSkin("109");
     if (started) audio.pause();
@@ -3441,6 +3461,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         // A save made on the last stair has already crossed to this layer.
         portalLock=!!layer.portals?.some(rect=>inside(rect,...grid(layer,player.root.position)));
         lockZone=entries.find(t=>t.id===scene.zone);
+        world.lens.cut();
         shot=scene.shot;center.fromArray(scene.center);follow=scene.follow;
         if (controls.pointing() && world.info.indoor) defaultCamera();
         elapsed=scene.elapsed;song=scene.song;

@@ -6,13 +6,15 @@ import {modelKey,roleNames,replacement} from "./resource-profile.js";
 export const smallDevice=iphone || matchMedia("(pointer:coarse)").matches || navigator.deviceMemory<=4;
 const key="pal3.graphics.v1";
 const presets={
-  original:{models:"original",water:"original",lights:"off",environment:"original",spells:"original",plants:"original",woods:"original",birds:"off",butterflies:"off",fish:"off"},
-  light:{models:"original",water:"light",lights:"light",environment:"original",spells:"original",plants:"original",woods:"original",birds:"off",butterflies:"off",fish:"off"},
-  enhanced:{models:"original",water:"auto",lights:"full",environment:"enhanced",spells:"enhanced",plants:"full",woods:"enhanced",birds:"on",butterflies:"on",fish:"on"},
-  ultra:{models:"hd",water:"advanced",lights:"full",environment:"enhanced",spells:"enhanced",plants:"full",woods:"enhanced",birds:"on",butterflies:"on",fish:"on"}
+  original:{models:"original",water:"original",lights:"off",environment:"original",spells:"original",plants:"original",woods:"original",birds:"off",butterflies:"off",fish:"off",surface:"off",relief:"off",depth:"off"},
+  light:{models:"original",water:"light",lights:"light",environment:"original",spells:"original",plants:"original",woods:"original",birds:"off",butterflies:"off",fish:"off",surface:"off",relief:"off",depth:"off"},
+  enhanced:{models:"original",water:"auto",lights:"full",environment:"enhanced",spells:"enhanced",plants:"full",woods:"enhanced",birds:"on",butterflies:"on",fish:"on",surface:"light",relief:"off",depth:"off"},
+  ultra:{models:"hd",water:"advanced",lights:"full",environment:"enhanced",spells:"enhanced",plants:"full",woods:"enhanced",birds:"on",butterflies:"on",fish:"on",surface:"enhanced",relief:"enhanced",depth:"off"}
 };
 const toggle={off:"关闭",on:"开启"};
+const quality={off:"关闭",light:"轻量",enhanced:"增强"};
 const options={
+  surface:quality,relief:quality,depth:quality,
   birds:toggle,butterflies:toggle,fish:toggle,
   models:{original:"原版模型",hd:"高精度模型"},
   water:{auto:"水面 · 自动",original:"原版水面",light:"轻量波纹",mirror:"实时倒影",advanced:"高级水面"},
@@ -33,6 +35,8 @@ try {
   try {data=JSON.parse(localStorage.getItem(key));} catch {}
   if(data?.version===1) {
     state.enabled=data.enabled!==false;
+    // Existing profiles keep the original rendering until explicitly opted in.
+    if(data.surface===undefined) state.surface="off";
     // Upgrade P1 profiles without changing their other controls.
     if(data.spells===undefined) state.spells=data.environment==="enhanced"?"enhanced":"original";
     for(const id of ["birds","butterflies","fish"]) if(data[id]===undefined)
