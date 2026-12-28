@@ -36,6 +36,7 @@
 <link rel="stylesheet" href="save-editor.css">
 <link rel="stylesheet" href="fullscreen.css">
 <link rel="stylesheet" href="webapp.css">
+<link rel="stylesheet" href="field-atlas.css">
 <!-- module imports -->
 <script defer src="landscape.js"></script>
 <script type="module" src="app.js"></script>
@@ -163,7 +164,9 @@
     <div class="storyBar">
       <strong id="chapter">永安当</strong>
       <span id="storyStage"></span>
-      <button id="storyMenu" title="打开游戏菜单（M）" disabled>菜单</button>
+      <button id="storyMenu" title="打开游戏菜单（Esc）" disabled>菜单</button>
+      <button id="storyAtlas" title="开关场景地图（M）" aria-keyshortcuts="M" disabled>地图</button>
+      <button id="storyLeader" title="切换领队（Tab）" aria-keyshortcuts="Tab" hidden>切换领队</button>
       <button id="storySave" title="自由行动时保存进度" disabled>存档</button>
       <button id="storyLoad" title="读取手动或自动存档" disabled>读档</button>
       <button id="storyPadMode" class="padMode">方向键</button>
@@ -248,6 +251,8 @@
     <div class="worldBar">
       <select id="city" aria-label="区域"></select>
       <select id="district" aria-label="场景"></select>
+      <button id="worldAtlas" title="开关场景地图（M）" aria-keyshortcuts="M" disabled>地图</button>
+      <button id="worldLeader" title="切换领队（Tab）" aria-keyshortcuts="Tab" hidden>切换领队</button>
       <div class="vistas">
         <button id="hero" aria-pressed="false" disabled>景天</button>
         <button id="sail" hidden aria-pressed="false">行船预览</button>
@@ -266,7 +271,7 @@
       <button id="worldFull" data-icon="expand" title="场景全屏"></button>
     </div>
     <div id="journey" hidden>
-      <button id="worldMenu" title="打开当前场景的队伍菜单">队伍菜单 (M)</button>
+      <button id="worldMenu" title="打开当前场景的队伍菜单">队伍菜单 (Esc)</button>
       <label>角色<select id="explorerRole">
         <option value="101">景天</option><option value="104">雪见</option><option value="105">蓝龙葵</option><option value="106">红龙葵</option>
         <option value="102">徐长卿</option><option value="107">紫萱</option>

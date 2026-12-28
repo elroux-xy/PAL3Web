@@ -49,7 +49,7 @@ export function openGraphics(parent) {
   dialog.onchange=refresh;
   dialog.onkeydown=e=>{
     e.stopPropagation();
-    if(e.key==="Escape" || e.code==="KeyM") {e.preventDefault();dialog.close();}
+    if(e.key==="Escape") {e.preventDefault();dialog.close();}
   };
   dialog.oncancel=e=>e.stopPropagation();
   dialog.querySelector("button").onclick=()=>dialog.close();

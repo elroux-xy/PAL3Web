@@ -177,6 +177,14 @@ export async function loadHero(api,role="101") {
       special?.setHD(hd);
     },
     face(p){body.rotation.y=Math.atan2(p.x-root.position.x,p.z-root.position.z);},
+    takeOver(previous){
+      const {position,heading,pitch,zoom,facing}=previous.pose;
+      root.position.copy(position);
+      yaw=heading;elevation=pitch;distance=zoom;body.rotation.y=facing;
+      elapsed=0;
+      pose(0,0,true);
+    },
+    get pose(){return {position:root.position,heading:yaw,pitch:elevation,zoom:distance,facing:body.rotation.y};},
     get facing(){return body.rotation.y;},
     get gaitClip(){return action?clips[action]:null;},
     get gaitTime(){return elapsed;},

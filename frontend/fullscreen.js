@@ -36,7 +36,11 @@ function sync() {
 document.addEventListener("fullscreenchange",sync);
 document.addEventListener("webkitfullscreenchange",sync);
 window.addEventListener("keydown",e=>{
-  if (active && !native() && e.key==="Escape" && !document.querySelector("dialog[open]")) {
+  if (active && !native() && e.key==="Escape" && !document.querySelector("dialog[open],.fieldAtlas:not([hidden])")) {
+    // In a playable field Escape belongs to the party menu, even when
+    // iPhone-style viewport fullscreen is used with a keyboard.
+    if (active.matches("#story,#world.playingHero") &&
+        active.querySelector(":is(#storyAtlas,#worldAtlas):enabled")) return;
     e.preventDefault();
     e.stopPropagation();
     exitFullscreen();

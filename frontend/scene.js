@@ -1,3 +1,4 @@
+import {fieldAtlas,mapPoints} from "./field-atlas.js";
 import {refreshReads} from "./network.js";
 import {suspended,watchRenderer} from "./activity.js";
 import {staticLayer} from "./field-reach.js";
@@ -194,12 +195,14 @@ export async function explore(api,getTheater,music) {
       if (token!==serial || mode!=="hero") return;
       const next=cache.get(id);
       next.setHD(hdModels);
-      if (!next.spawn(world.layers[level],hero.root.position,hero.heading)) return;
-      journey.reset();
+      // A leader swap preserves the exact position on moving decks and
+      // the actor's facing, which may be independent of the orbit camera.
+      next.takeOver(hero);
+      if (journey.locked) journey.reset();
       hero.root.removeFromParent();
       hero=next;role=id;roleName=roles.selectedOptions[0].text;
       // Zixuan and Changqing share the explorer's fourth slot.
-      if (!party.party.includes(partySlot())) party.alignExplorer(partySlot());
+      party.alignExplorer(partySlot());
       $("hero").textContent=roleName;
       hero.root.visible=true;
       world.scene.add(hero.root);
@@ -216,6 +219,17 @@ export async function explore(api,getTheater,music) {
   const partySlot=()=>roleIds.indexOf(role==="106"?"105":role);
   const dialog=$("gameDialog"),menuButton=$("worldMenu");
   let insideFly=false,restoredRoom,resume;
+  const atlas=fieldAtlas(view,$("worldAtlas"),$("worldLeader"),{
+    canvas,world:()=>world,level:()=>level,party:()=>party.party,current:partySlot,
+    cameraMode:()=>mode!=="hero",
+    ready:()=>mode!=="sail" && world?.layers[level] && !loadingWorld && !suspended && !dialog.open && !roles.disabled &&
+      !menuButton.disabled && !journey.locked && !maze?.busy && !items.focus && (mode!=="hero" || hero.root.visible) && !!view.clientWidth,
+    actor:()=>mode==="hero"?{position:hero.root.position,angle:hero.facing}:
+      {position:camera.position,angle:camera.rotation.y+Math.PI},
+    points:n=>mapPoints(world,catalog,n,{climbs:maze?.climbs,enabled:e=>journey.exits.some(a=>a.id===e.id)}),
+    cancel(){keys.clear();pad.cancel();drag=null;},
+    change(id){roles.value=roleIds[id];roles.onchange();}
+  });
   function checkpoint() {
     const monsters=world.people.children.filter(n=>n.fieldAI && n.visible).map(n=>({
       id:n.userData.actorId,level:n.userData.level,position:n.position.toArray(),yaw:n.rotation.y,
@@ -390,6 +404,7 @@ export async function explore(api,getTheater,music) {
     head.hidden=!wantHero;
     if (!wantHero) items?.hide();
     if (hero) hero.root.visible=wantHero;
+    atlas.sync();
     $("journey").hidden=$("sprint").hidden=!wantHero;
     $("speedPicker").hidden=wantHero || mode==="sail";
     $("world").classList.toggle("playingHero",wantHero);
@@ -496,6 +511,7 @@ export async function explore(api,getTheater,music) {
     if (!loadingWorld && !frame && world && view.clientWidth && !suspended && !dialog.open && !menuButton.disabled) frame=requestAnimationFrame(animate);
   }
   function stop() {
+    atlas.close(false);
     sounds.tick(0,null);
     cancelAnimationFrame(frame);frame=0;last=0;keys.clear();pad.cancel();drag=null;
   }
@@ -571,6 +587,7 @@ export async function explore(api,getTheater,music) {
       const step=dt*Number($("flySpeed").value)*(mode==="walk" ? 146 : 350)*(shift ? 3 : 1);
       move(forward*step,right*step,up*step);
     } else if (!ambient) {last=0;return;}
+    atlas.sync();
     draw(dt);
     start();
   }
@@ -638,15 +655,15 @@ export async function explore(api,getTheater,music) {
   $("autoExit").onchange=()=>canvas.focus({preventScroll:true});
   window.addEventListener("keydown",e=>{
     if (dialog.open) return;
-    if (e.code==="KeyM" && mode==="hero" && view.clientWidth && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (!e.repeat) menuButton.click();
-      return;
-    }
     if (mode==="hero" && world && view.clientWidth && !e.ctrlKey && !e.metaKey && !e.altKey &&
         !e.target.matches("select,input,textarea") && ["KeyE","Space","Escape","KeyJ"].includes(e.code)) {
       e.preventDefault();
       if (!e.repeat) {
-        if (e.code==="Escape") {journey.reset();setMode(mode);}
+        if (e.code==="Escape") {
+          if (journey.talking || $("landing").value==="pick") {
+            $("landing").value="";journey.reset();setMode(mode);
+          } else if (!journey.locked) menuButton.click();
+        }
         else if(e.code==="KeyJ") maze?.jump();
         else talk();
       }

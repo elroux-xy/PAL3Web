@@ -163,7 +163,7 @@ export function fieldHud(game) {
   const head=$("partyHead"),map=$("fieldMap"),sheet=$("mapSheet"),button=$("compass");
   const compass=button.firstElementChild.getContext("2d");
   const ctx=sheet.getContext("2d"),art={};
-  const drawPortrait=animatedPortrait(game,head,art," · 队伍菜单（M）");
+  const drawPortrait=animatedPortrait(game,head,art," · 队伍菜单（Esc）");
   let ready=false,elapsed=0,currentLayer,lastTile,terrain;
   const maps=new WeakMap();
   const images=Object.entries(game.field??{}).map(([key,index])=>{

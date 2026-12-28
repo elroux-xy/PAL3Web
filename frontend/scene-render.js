@@ -771,7 +771,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     if (missing) stats.push(missing+" 项缺失");
     const world={scene,main,lens,surfaces,ambient,lights,rituals,snow,plants,woods,wildlife,obstacles,contacts,hull,hullBar:data.hullBar,prepareFrame,waterFX,poseStats:posesLOD.stats,npcInit:data.npcInit,camps:data.camps,mechanisms:data.mechanisms,bee:data.bee,earthOrb:data.earthOrb,treasures:data.treasures,pickups:data.pickups.map(t=>({...t,kind:24})),
       shadeActor,ambientSounds:data.ambientSounds,
-      fog:data.poisonFog && {file:data.poisonFog,map:maps[data.poisonFog.material]},openDoor,breakChest,playObject,exits:data.exits,info,people,layers,bounds,enabled,cutaway,dispose,animate,stats:stats.join(" · ")};
+      fog:data.poisonFog && {file:data.poisonFog,map:maps[data.poisonFog.material]},openDoor,breakChest,playObject,exits:data.exits,allExits:data.exits,info,people,layers,bounds,enabled,cutaway,dispose,animate,stats:stats.join(" · ")};
     data=null;
     return world;
   } catch(e) {dispose();throw e;}

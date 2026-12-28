@@ -265,7 +265,7 @@ export function mazeExplorer(world,camera,journey,state,host) {
       // Restoring the underground drain in older saves also silences its water.
       if (world.info.city==="M09" && world.info.code==="2" && state.switches.has("m09_2:15"))
         await vm.run(500);
-    },portal:maze.routes.portal,elevation:maze.elevation,restorePlayer:maze.restorePlayer,
+    },climbs:maze.routes.climbs,portal:maze.routes.portal,elevation:maze.elevation,restorePlayer:maze.restorePlayer,
     onDeck:maze.onDeck,touching:maze.touching,async resume(arrival) {
       busy=true;
       Object.assign(programs,arrival.scripts);
