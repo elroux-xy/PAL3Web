@@ -1,4 +1,4 @@
-"""Server-managed PAL3 render packs. Only manifest-declared data is published."""
+"""Server-managed PAL3 render packs and explicitly listed viewer previews."""
 from dataclasses import dataclass
 from functools import lru_cache
 from io import BytesIO
@@ -39,13 +39,13 @@ def check_image(stream, kind):
 
 
 @lru_cache(maxsize=65536)
-def inspect_asset(path, stamp, role):
+def inspect_asset(path, stamp, role, layout=None):
     # Keep hashes of large optional packs out of the CPK digest working set.
-    mime, spans = validate(path, stamp, role)
+    mime, spans = validate(path, stamp, role, layout)
     return mime, spans, versions.digest(path, stamp)
 
 
-def validate(path, stamp, role):
+def validate(path, stamp, role, layout=None):
     # Only retain metadata. Model and image bytes are read on demand.
     size = stamp[2]
     require(0 < size <= 64*1024*1024)
@@ -79,6 +79,8 @@ def validate(path, stamp, role):
             require(attr["count"] * width * (2 if integer else 4) == view["byteLength"])
             return attr["count"]
 
+        if layout:
+            require((count, attrs[body["indices"]]["count"], len(body["targets"])) == layout)
         require(attribute(body["indices"],1,integer=True) % 3 == 0)
         attribute(body["attributes"]["TEXCOORD_0"],2,count)
         for target in [body["attributes"], *body["targets"]]:

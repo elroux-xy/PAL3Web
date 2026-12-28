@@ -51,7 +51,8 @@ export async function campScene(ui,{pack,camp},party,direction) {
   }
   const roles=party.map(id=>camp.roles[id]);
   const [make,fire]=await Promise.all([
-    actorFactory(api,{pack,skins:{},actions:Object.fromEntries(roles.map(r=>[r,camp.actions[r]]))}),
+    // The camp maps the seated C09 to the actor's normal idle slot.
+    actorFactory(api,{pack,skins:{},idleMotion:"c09",actions:Object.fromEntries(roles.map(r=>[r,camp.actions[r]]))}),
     Promise.all(camp.fire.map(texture)),island(),scenery(camp.flags[direction])
   ]);
   const actors=party.map((id,i)=>{

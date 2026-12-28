@@ -14,6 +14,7 @@ import {waterPreference} from "./scene-budget.js";
 import {sceneRules} from "./scene-packs.js";
 import {hdModels} from "./model-quality.js";
 import {outfit} from "./hd-models.js";
+import {casualBodyIndex,fieldCasual} from "./casual-outfit.js";
 import {makeGroup} from "./viewer.js";
 import {teleportMotion} from "./motion.js";
 import {attachSword,bladeTrail,socketMotion} from "./sword.js";
@@ -159,6 +160,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const wardrobe=new Map();
     const home=new THREE.Vector3(a.x,0,a.z);
     const lighting={root,shade:new THREE.Color()};
+    const casual=options.field && a.ally && fieldCasual(a.model,lighting.shade);
     const pos=new THREE.Vector3(),foot=new THREE.Vector3();
     root.position.copy(home);
     face(root,a.angle);
@@ -180,7 +182,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     let current,visible,reaction,start=0,flashed=-2000,height=60;
     let statusTime=-3000,missPoint=null;
 
-    async function load(id) {
+    async function load(id,code) {
       const data=await read("model/"+catalog.pack+"/"+id+"?animation=true");
       if (stopped) return;
       const tags=Object.entries(data.sockets).filter(([name,keys])=>/^tag_weapon[12]$/.test(name) && keys.length);
@@ -194,6 +196,10 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       const model=makeGroup(data,maps);
       if(a.ally) model.details=model.body.map((mesh,i)=>
         outfit(mesh,model.clip,i,a.model,data.materials[data.groups[i].material]?.name,wardrobe));
+      if(casual) {
+        model.code=code;
+        model.casualIndex=casualBodyIndex(a.model,model.clip,code,data.groups);
+      }
       model.halfDepth=data.halfDepth || (model.clip.max[2]-model.clip.min[2])/127;
       model.events=data.events;
       model.durationTicks=data.durationTicks;
@@ -204,16 +210,22 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       model.group.position.set(0,0,0);
       model.group.scale.setScalar(20/1270);
       model.group.visible=false;
-      model.attachments=info?tags.map(([tag,keys])=>({mesh:attachSword(model,info,blade),motion:socketMotion(keys),
-        hand:tag==="tag_weapon1"?1:0,info})):[];
+      model.attachments=info?tags.map(([tag,keys])=>{
+        // Script masks use left/right order. The MV3 tags use right/left.
+        const hand=tag==="tag_weapon1"?1:0;
+        const grip=model.casualIndex>=0 && a.model==="104" ?
+          (p,t)=>casual.grip(model.body[model.casualIndex],model.clip,p,t,1-hand) : null;
+        return {mesh:attachSword(model,info,blade),motion:socketMotion(keys,grip),hand,info};
+      }):[];
       if (scythe) for (const mesh of model.group.children) mesh.material.transparent=true;
       root.add(model.group);
       if (id===actions[codes.idle]) height=model.clip.max[1]*20/1270;
       return model;
     }
     function prepare(key) {
-      const id=actions[key]??actions[codes[key]]??actions[codes.idle];
-      if (!poses.has(id)) poses.set(id,load(id));
+      const code=actions[key]!=null?key:actions[codes[key]]!=null?codes[key]:codes.idle;
+      const id=actions[code];
+      if (!poses.has(id)) poses.set(id,load(id,code));
       return poses.get(id);
     }
     function show(model,loop=true,at=gameTime()) {
@@ -274,9 +286,18 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       const {clip,body,attachments,loop}=pose;
       const elapsed=pose===view.idle?Math.max(0,now-start)*clip.hz*.65/1000:bodyTick(now-(reaction?.start??start));
       const tick=view.script?.tick??pose.fixedTick??(!reaction && loop?elapsed%clip.duration:Math.min(elapsed,clip.duration-1));
-      body.forEach(({geometry},i)=>{
+      const alpha=(view.script?.opacity??view.fade??1)*(has(a,22)?.44:1);
+      body.forEach((mesh,i)=>{
         const detail=pose.details?.[i];
-        const p=detail?.position??geometry.attributes.position;
+        if(hdModels && detail && i===pose.casualIndex && casual.apply(mesh,clip,pose.code,tick)) {
+          // One costume spans all of this fighter's poses. Do not carry a
+          // scythe teleport or a scripted fade over to the next action.
+          const opacity=pose.flashAlpha??alpha;
+          mesh.material.opacity=opacity;
+          mesh.material.transparent=opacity<1 || pose.fixedTick!=null;
+          return;
+        }
+        const p=detail?.position??mesh.geometry.attributes.position;
         clip.sample(i,tick,p.array);
         p.needsUpdate=true;
         detail?.update(hdModels);
@@ -295,7 +316,6 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       lighting.shade.setScalar(shade);
       lights.illuminate(lighting,height*.5);
       for (const part of pose.group.children) part.material.color?.copy(lighting.shade);
-      const alpha=(view.script?.opacity??view.fade??1)*(has(a,22)?.44:1);
       if (pose.fixedTick==null && (pose.alpha!=null || alpha!==1) && pose.alpha!==alpha) {
         for (const {material,userData} of pose.group.children) {
           if (userData.trail) continue;
@@ -439,14 +459,14 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
   async function perform(source,targets,kind,resolveHit,cmd={}) {
     const v=views.get(source),others=targets.map(t=>views.get(t)??retired.get(t));
     const aim=cmd.aim;
-    const physical=kind==="attack",combo=kind==="combo";
+    const physical=kind==="attack",combo=kind==="combo",guard=kind==="guard";
     const melee=physical && source.weaponType!==5 && source.id!==7366;
     const flash=melee && source.weaponType===7;
-    const clip=abilityClip(source,cmd);
+    const clip=guard?"z14":kind==="failedFlee"?"idle":abilityClip(source,cmd);
     // Missing optional NPC clips retain the current pose.
     const retain=kind==="cast" && !source.ally && catalog.actions[source.model][clip]==null;
     const [pose,run,program,rest,reactions,critical,attachment,explosion]=await Promise.all([v.prepare(clip),(melee && !flash || kind==="skill") && v.prepare("run"),
-      cmd.spell && spells.prepare(cmd.spell.id),kind==="sword" && v.prepare(restingPose(source)),
+      cmd.spell && spells.prepare(cmd.spell.id),guard?v.prepare("guard"):kind==="sword" && v.prepare(restingPose(source)),
       Promise.all((cmd.guardian?[...others,views.get(cmd.guardian)]:others).map(async o=>{
         const [hurt,guardHurt,dead,dodge]=await Promise.all([o.prepare("hurt"),
           o.actor.ally && o.prepare("guardHurt"),o.actor.ally && o.prepare("dead"),
@@ -511,8 +531,11 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const teleport=flash && teleportMotion(pose.clip);
     const speed=!source.ally && [738,739].includes(source.id)?570:380;
     const travel=flash?800:melee?Math.max(20,Math.ceil(v.home.distanceTo(dest)*50/speed)*20):0;
-    const bodyDuration=retain?0:physical?bodyTime(pose.durationTicks):kind==="guard"?600:Math.max(420,bodyTime(pose.durationTicks));
-    const work=groups.length?Math.round(groups[0].work*1000):kind==="cast"?0:bodyDuration*.51;
+    // Z14 has no work marker. Defence starts at the end of the one-shot
+    // entry clip, when the actor switches to the looping Z141.
+    const body=bodyTime(pose.durationTicks);
+    const bodyDuration=retain?0:physical || guard?body:kind==="failedFlee"?600:Math.max(420,body);
+    const work=guard?body:groups.length?Math.round(groups[0].work*1000):kind==="cast"?0:bodyDuration*.51;
     const duration=Math.max(bodyDuration,work,script?.length??0);
     const cues=physical?attackCues(source,pose.events):[{at:work,hits:1}];
     let started=gameTime();
@@ -542,6 +565,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
           v.root.position.copy(phase.home?v.home:dest);
           if (phase.home && t>travel) v.orient();
           pose.fixedTick=phase.time;
+          pose.flashAlpha=phase.opacity;
           for (const mesh of pose.group.children) {
             mesh.material.opacity=phase.opacity;
             mesh.material.alphaTest=.45*phase.opacity;
@@ -553,6 +577,9 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         // BattleSession.Formation.IsWithinHome includes the 13-unit boundary.
         source.away=v.root.position.distanceToSquared(v.home)>13*13;
       },tick(now) {
+        // A slow frame after loading weapons can swallow the entire 140 ms
+        // entry. Advance at most one PAL3 step on its first visible frame.
+        if (guard && !swung) started=Math.max(started,now-20);
         const elapsed=Math.max(0,now-started);
         if (combo) {
           if (elapsed<1000) {direction.curtain(elapsed/1000,true);return;}
@@ -637,8 +664,10 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         if (t<2*travel+duration) return;
         v.root.position.copy(v.home);
         v.orient();
-        if (kind==="guard") v.guardPose=pose;
-        v.show(kind==="guard"?pose:v.idle);
+        if (guard) {
+          v.guardPose=rest;
+          v.show(rest,true,started+duration);
+        } else v.show(v.idle);
         source.away=false;
         playing.delete(source);
         resolve();

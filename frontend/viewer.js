@@ -1,6 +1,7 @@
 import {requiredTexture,refreshReads} from "./network.js";
 import {suspended,watchRenderer} from "./activity.js";
-import {assetURL} from "./resources.js";
+import {assetURL,casualPreviewURL} from "./resources.js";
+import {casualBodyIndex,loadCasual} from "./casual-outfit.js";
 import {iphone} from "./touch-pad.js";
 import {renderScale} from "./render-scale.js";
 import * as THREE from "three";
@@ -14,6 +15,7 @@ import {bladeTrail, attachSword, socketMotion, swordView} from "./sword.js";
 
 const $ = id => document.getElementById(id);
 const defaults={"101":"JT13","102":"WCA1","104":"WXF1","105":"WLF1","106":"WLF1","107":"WZC1"};
+const casualNames={"104":"xuejian","105":"longkui-blue","106":"longkui-red"};
 const poses = {c01:"待机",c02:"行走",c03:"奔跑",c04:"起跳",c05:"攀爬",c052:"向下攀爬",
   c06:"推",c07:"技能",c08:"疲倦",c09:"坐",c10:"调查",c11:"睡觉",c12:"摇头",c13:"点头",c14:"摆手",c15:"后退",
   j01:"招牌",j02:"惊吓",j03:"下蹲",j04:"坐起",j05:"指点",j07:"行礼",j12:"服药",j13:"得意",
@@ -85,6 +87,29 @@ export async function createViewer(api,showTexture,control) {
   }
   const initial = [...folders.keys()].find(k=>k.toLowerCase()==="role/101") || folders.keys().next().value;
   const actorList = $("actor"), pose = $("pose"), viewport = $("viewport");
+  // PAL3 has no red C04. Offer the other form's jump only while wearing
+  // the preview. Never insert a fictional file into the model catalog.
+  const red=folders.get("ROLE/106"),jump=folders.get("ROLE/105")?.find(i=>actionCode(i)==="c04");
+  const redJump=jump && red && !red.some(i=>actionCode(i)==="c04")
+    ? {...jump,path:"ROLE/106/"+file(jump)} : null;
+  const jumpOption=new Option(),jumpButton=document.createElement("button");
+  function offerJump(show) {
+    if(!show) {
+      jumpOption.remove();
+      jumpButton.remove();
+      return;
+    }
+    if(!redJump || jumpButton.isConnected) return;
+    jumpOption.value=jumpButton.value=redJump.id;
+    jumpOption.text=jumpButton.title="起跳 · "+file(redJump)+"（借用蓝葵动作）";
+    jumpButton.textContent="起跳";
+    jumpButton.onclick=()=>{pose.value=redJump.id;load(redJump);};
+    const run=red.find(i=>actionCode(i)==="c03");
+    for(const [parent,control] of [[pose,jumpOption],[$("actions"),jumpButton]]) {
+      const after=run && parent.querySelector('[value="'+run.id+'"]');
+      parent.insertBefore(control,after?.nextSibling??null);
+    }
+  }
   const key = path => path.split("/").pop().toUpperCase();
   const actor = path => catalog.names[key(path)] || (catalog.hints[key(path)] ? "场景人物" : key(path));
   const search=$("actorSearch");
@@ -168,19 +193,108 @@ export async function createViewer(api,showTexture,control) {
   $("scenery").getContext("2d").drawImage($("art"),0,0);
 
   let selected, model, serial=0, wire=false, frame=0;
-  const quality=$("viewerQuality");
-  modelSelector($("viewerModels"),()=>{
+  const quality=$("viewerQuality"),models=$("viewerModels");
+  // One viewer-local outfit per selected actor. Only the sampler belongs
+  // to the current clip. Switching actions reuses the GLB and both maps.
+  let preview=null;
+  function closePreview() {
+    if(!preview) return;
+    const {request,mesh,actor,library}=preview;
+    preview=null;
+    offerJump(false);
+    request.abort();
+    if(!mesh) return;
+    mesh.removeFromParent();
+    actor.dispose();
+    library.dispose();
+    if(model?.casual) {
+      model.body[model.previewIndex].visible=true;
+      model.casual=null;
+    }
+  }
+  function attachPreview() {
+    if(!preview) return;
+    // Unsupported actions show the normal model without discarding the
+    // outfit. Restore it on the next supported clip of this same form.
+    if(!model.previewURL) return offerJump(false);
+    models.value="casual";
+    const {mesh,actor}=preview;
+    if(!mesh) {
+      message.textContent="正在读取常服…";
+      return;
+    }
+    const {outfitClip,motion,teleport}=model;
+    if(mesh.material.transparent!==!!teleport) {
+      mesh.material.transparent=!!teleport;
+      mesh.material.needsUpdate=true;
+    }
+    mesh.material.opacity=1;
+    model.casual={mesh,grip:actor.grip,sample:time=>actor.pose(outfitClip,motion,time)};
+    model.body[model.previewIndex].visible=false;
+    model.group.add(mesh);
+    if(preview.role==="106") offerJump(true);
+    message.textContent="";
+  }
+  function refreshQuality() {
     if(!model?.details || quality.hidden) return;
+    placeFloor();
     display(tick);
     model.refreshInfo();
     sync();
+  }
+  modelSelector(models,refreshQuality);
+  const changeGraphics=models.onchange;
+  // The viewer previews outfits independently. Never write to the party's
+  // shared graphics preferences. Keep the original mesh until decoding ends.
+  models.onchange=async()=>{
+    closePreview();
+    message.textContent="";
+    if(models.value!=="casual"){
+      if(selected===redJump) {
+        quality.hidden=true;
+        if(hdModels!==(models.value==="hd")) changeGraphics();
+        select(folder(selected));
+        return;
+      }
+      if(hdModels===(models.value==="hd")) refreshQuality();
+      else changeGraphics();
+      return;
+    }
+    const request=new AbortController();
+    preview={request,role:model.actor};
+    const {signal}=request;
+    message.textContent="正在读取常服…";
+    try {
+      const library=await loadCasual(model.actor,model.previewURL,signal);
+      if(signal.aborted) {library.dispose();return;}
+      const actor=library.create();
+      actor.material.wireframe=wire;
+      const mesh=new THREE.Mesh(actor.geometry,actor.material);
+      mesh.frustumCulled=false;
+      Object.assign(preview,{mesh,actor,library});
+      if(!quality.hidden && model.previewURL) {
+        attachPreview();
+        refreshQuality();
+      }
+    } catch(error) {
+      if(signal.aborted) return;
+      closePreview();
+      if(quality.hidden || !model.previewURL) return;
+      models.value=hdModels?"hd":"original";
+      refreshQuality();
+      message.textContent="常服读取失败，已保留原模型";
+      console.warn(message.textContent,error);
+    }
+  };
+  window.addEventListener("pal3-graphics",()=>{
+    if(preview && model?.previewURL) models.value="casual";
   });
   listActors();
   const message = $("modelMessage");
   const render = () => {
     if (!viewport.clientWidth) return;
     // The viewer fits each clip to two units. Game actors use 1/63.5.
-    if (hdModels && model?.details) actorShadows(renderer,scene,camera,63.5*model.group.scale.x);
+    if ((hdModels || model?.casual) && model?.details) actorShadows(renderer,scene,camera,63.5*model.group.scale.x);
     renderer.render(scene,camera);
   };
   // OrbitControls emits change during auto-rotation. The animation frame
@@ -207,7 +321,9 @@ export async function createViewer(api,showTexture,control) {
     shadow.position.x=phase?.home ? model.homeOffset.x : 0;
     shadow.position.z=phase?.home ? model.homeOffset.z : 0;
     shadow.material.uniforms.fade.value=phase?.opacity ?? 1;
+    if (model.casual) model.casual.sample(local);
     body.forEach(({geometry,material},i)=>{
+      if(model.casual && i===model.previewIndex) return;
       const detail=model.details?.[i];
       const position=detail?.position ?? geometry.attributes.position;
       clip.sample(i,local,position.array);
@@ -294,13 +410,21 @@ export async function createViewer(api,showTexture,control) {
     const extent=Math.max(size.y,Math.hypot(size.x,size.z)/aspect);
     return Math.max(1.6,extent*.61/slope);
   }
+  function placeFloor() {
+    // Xuejian's fitted boots and the low Longkui poses rest at MV3 zero.
+    // Raw bounds include below-floor toes during take-off or long sleeves.
+    const grounded=model.casual && (model.actor==="104" || ["c09","z17","z18"].includes(model.motion));
+    grid.position.y=(grounded?model.group.position.y:-model.size.y/2)-.002;
+    shadow.position.y=grid.position.y+.001;
+  }
   function reset() {
     if (!model || !viewport.clientWidth) return;
     const {size}=model;
     controls.target.set(0,0,0);
     if (model.attachments?.length) swordView(model,camera,controls.target,tick);
     else {
-      if (model.clip) camera.position.set(.26,.12,1);
+      if (model.casual && model.motion==="z18") camera.position.set(1,1.1,-.43);
+      else if (model.clip) camera.position.set(.26,.12,1);
       else camera.position.set(size.z>size.x ? 1 : .42,.56,size.z>size.x ? .42 : 1);
       camera.position.normalize().multiplyScalar(fitDistance(camera.aspect));
     }
@@ -432,10 +556,11 @@ export async function createViewer(api,showTexture,control) {
   };
   function metadata(item,data,maps) {
     $("stats").replaceChildren();
-    const hd=hdModels && model.details;
+    const hd=!!model.casual || hdModels && model.details;
     const textures=new Map();
     let vertices=0,faces=0;
-    if(hd) model.body.forEach(({geometry,material},i)=>{
+    const rendered=model.body.map((mesh,i)=>model.casual && i===model.previewIndex ? model.casual.mesh : mesh);
+    if(hd) rendered.forEach(({geometry,material},i)=>{
       vertices+=geometry.attributes.position.count;
       faces+=geometry.index.count/3;
       if(material.userData.party) textures.set(data.groups[i].material,material.uniforms.atlas.value.image);
@@ -448,12 +573,21 @@ export async function createViewer(api,showTexture,control) {
     }
     $("maps").replaceChildren();
     data.materials.forEach((mat,i)=>{
+      if(model.casual && i===data.groups[model.previewIndex].material)
+        mat={...mat,path:casualNames[model.actor]+"-casual.glb / 常服"};
       const map=maps[i],btn=document.createElement("button");
       if (map) {
-        const preview=textures.get(i)?.dataset?.layer;
+        const canvas=textures.get(i);
+        const preview=canvas?.dataset?.layer || canvas;
         const img=preview?new Image():map.image;
         const desc=document.createElement("span");
-        if(preview){
+        if(canvas && preview===canvas){
+          const thumb=document.createElement("canvas");
+          thumb.width=thumb.height=120;
+          thumb.getContext("2d").drawImage(canvas,0,0,120,120);
+          img.src=thumb.toDataURL();
+          desc.textContent=canvas.width+" × "+canvas.height+" px";
+        }else if(preview){
           desc.textContent="正在解码…";
           img.onload=()=>{desc.textContent=img.naturalWidth+" × "+img.naturalHeight+" px";};
           img.onerror=()=>{desc.textContent="无法解码该贴图";};
@@ -474,6 +608,10 @@ export async function createViewer(api,showTexture,control) {
   }
   async function load(item,pol=false) {
     const token = ++serial;
+    // Keep the selected outfit and any pending download across actions.
+    if(preview && (pol || folder(item).toUpperCase()!=="ROLE/"+preview.role)) closePreview();
+    models.querySelector('option[value="casual"]')?.remove();
+    models.value=hdModels?"hd":"original";
     refreshReads();
     quality.hidden=true;
     if (!pol) {
@@ -503,13 +641,22 @@ export async function createViewer(api,showTexture,control) {
     $("stats").replaceChildren();
     $("maps").replaceChildren();
     $("actorCode").textContent=pol ? item.archive+" / "+item.path : folder(item)+"  /  "+file(item);
+    if(item===redJump) $("actorCode").textContent+=" · 借用蓝葵动作";
     $("actorName").textContent=pol ? file(item).slice(0,-4) : actor(folder(item));
     $("actorName").classList.toggle("long", $("actorName").textContent.length>5);
     const hint=catalog.hints[key(folder(item))];
     $("actorHint").textContent=hint ? "场景脚本关联："+hint+"。同一模型可供多人使用。" : "";
     try {
-      const data=await api((pol ? "pol/" : "model/")+item.pack+"/"+item.id+(pol ? "" : "?animation=true"),()=>token===serial);
+      const raw=await api((pol ? "pol/" : "model/")+item.pack+"/"+item.id+(pol ? "" : "?animation=true"),()=>token===serial);
       if (token!==serial) return;
+      let data=raw;
+      if(item===redJump) {
+        // Always borrow the neutral red atlas, even after B.TGA or a prop.
+        const idle=red.find(i=>actionCode(i)==="c01");
+        const base=await api("model/"+idle.pack+"/"+idle.id+"?animation=true",()=>token===serial);
+        if(token!==serial) return;
+        data={...raw,materials:base.materials};
+      }
       const maps=[];
       for (let i=0;i<data.materials.length && token===serial;i+=8) {
         maps.push(...await Promise.all(data.materials.slice(i,i+8).map(m=>loadTexture(item.pack,m,()=>token===serial))));
@@ -536,7 +683,8 @@ export async function createViewer(api,showTexture,control) {
         pending.actor=key(folder(item));
         const wardrobe=new Map();
         const idle=actionCode(item)==="c01" && pending.body.length===1 ? ()=>{
-          if(token!==serial || model!==pending || !hdModels) return;
+          if(token!==serial || model?.casual) return;
+          if(model!==pending || !hdModels) return;
           display(tick);
           model.refreshInfo();
           render();
@@ -544,13 +692,25 @@ export async function createViewer(api,showTexture,control) {
         const details=pending.body.map((mesh,i)=>outfit(mesh,pending.clip,i,pending.actor,
           data.materials[data.groups[i].material]?.name,wardrobe,{idle}));
         if (details.some(Boolean)) pending.details=details;
+        pending.motion=actionCode(item);
+        // Keep the original clock for Z02, and animate props independently
+        // of the replacement body (not necessarily group 0 in Z5022–24).
+        pending.previewIndex=casualBodyIndex(pending.actor,pending.clip,pending.motion,data.groups);
+        if (details[pending.previewIndex]) {
+          pending.previewURL=casualPreviewURL(pending.actor);
+          pending.outfitClip=pending.clip;
+        }
         if (usesTeleport(item)) {
           prepareTeleport(pending);
           for (const mesh of pending.body) mesh.material.transparent=true;
         }
         pending.sockets=[];
         for (const [tag,hand] of [["tag_weapon1","右手"],["tag_weapon2","左手"]]) {
-          if (data.sockets[tag]) pending.sockets.push({hand,socket:socketMotion(data.sockets[tag])});
+          if (!data.sockets[tag]) continue;
+          const grip=pending.actor==="104" ?
+            (p,t)=>pending.casual?.grip(p,t,tag==="tag_weapon1"?0:1) : null;
+          const socket=socketMotion(data.sockets[tag],grip);
+          pending.sockets.push({hand,socket});
         }
         await equip(pending);
         if (token!==serial) { release(pending.group.children); return; }
@@ -558,6 +718,7 @@ export async function createViewer(api,showTexture,control) {
       }
       if (model) {
         scene.remove(model.group);
+        model.casual?.mesh.removeFromParent();
         model.details?.forEach(detail=>detail?.dispose());
         release(model.group.children);
         model=null;
@@ -565,13 +726,14 @@ export async function createViewer(api,showTexture,control) {
       shadow.visible=false;
       render();
       model=pending;
+      if(model.previewURL) models.add(new Option("常服","casual"));
+      message.textContent="";
+      attachPreview();
       wireframe(wire);
       scene.add(model.group);
-      grid.position.y=-model.size.y/2-.002;
-      shadow.position.y=grid.position.y+.001;
+      placeFloor();
       shadow.scale.set(Math.max(.9,model.size.x*1.6),Math.max(.62,model.size.z*1.4),1);
       shadow.visible=!pol;
-      message.textContent="";
       if (!pol) {
         const keys=model.clip.timeline;
         seek.max=keys.at(-1) || 1;
@@ -595,6 +757,7 @@ export async function createViewer(api,showTexture,control) {
   }
   let battleMode=false, browser, polMode=false;
   function select(path,preferred) {
+    if(preferred===redJump && !preview?.mesh) preferred=null;
     if (search.value) {
       search.value="";
       listActors();
@@ -603,7 +766,7 @@ export async function createViewer(api,showTexture,control) {
     const items=folders.get(path);
     pose.replaceChildren();
     $("actions").replaceChildren();
-    for (const code of key(path)==="105" ? [...shortcuts,"z17"] : shortcuts) {
+    for (const code of ["105","106"].includes(key(path)) ? [...shortcuts,"z17"] : shortcuts) {
       const entry=items.find(i=>file(i).toLowerCase()===code+".mv3");
       if (!entry) continue;
       const button=document.createElement("button");
@@ -633,7 +796,8 @@ export async function createViewer(api,showTexture,control) {
     load(item);
   }
   actorList.onchange=()=>select(actorList.value);
-  pose.onchange=()=>load(folders.get(folder(selected)).find(i=>i.id===Number(pose.value)));
+  pose.onchange=()=>load(pose.selectedOptions[0]===jumpOption ? redJump :
+    folders.get(folder(selected)).find(i=>i.id===Number(pose.value)));
   return {async show(item,battle,pol) {
     $("actorPanel").hidden=pol;
     document.querySelector(".transport").hidden=pol;
@@ -645,6 +809,7 @@ export async function createViewer(api,showTexture,control) {
     const changed=polMode!==pol;
     polMode=pol;
     if (pol) {
+      closePreview();
       quality.hidden=true;
       if (!changed && !item && model && !model.clip) return;
       setPlaying(false);

@@ -5,7 +5,7 @@ import {keyAt} from "./motion.js";
 // packed positions instead have 1270 units per Unity unit, versus 20 for POL.
 const units = 1270 / 20;
 
-export function socketMotion(frames) {
+export function socketMotion(frames,grip) {
   const times=frames.map(f=>f[0]);
   const positions=frames.map(f=>new THREE.Vector3(f[1],f[2],f[3]).multiplyScalar(units));
   // Both meshes stay in the original XYZ basis. GameBox stores inverse rotation.
@@ -15,6 +15,8 @@ export function socketMotion(frames) {
     const t=a===b ? 0 : Math.max(0,(tick-times[a])/(times[b]-times[a]));
     target.position.lerpVectors(positions[a],positions[b],t);
     target.quaternion.slerpQuaternions(rotations[a],rotations[b],t);
+    // Blade, trail and hit effects all sample this same curve.
+    grip?.(target.position,tick);
   }
   return {times,apply};
 }

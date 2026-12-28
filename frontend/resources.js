@@ -62,6 +62,15 @@ export function characterURL(role,part="") {
   return route && originalURL(route+part);
 }
 
+export function expressionURL(role,face) {
+  return originalURL("hd-file/casual-characters/expression/"+role+"/"+face);
+}
+
+export function casualPreviewURL(role) {
+  const route="hd-file/casual-characters/preview/"+role;
+  return Object.hasOwn(versions,route) ? originalURL(route) : null;
+}
+
 const videoMode = new URLSearchParams(location.search).get("video");
 function mp4URL(name) {
   return assetURL("story/movie/" + name);

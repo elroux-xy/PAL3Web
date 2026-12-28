@@ -28,3 +28,4 @@ PAL3Web-*.json
 *.pfx
 settings.json
 .test-*/
+installed-packs/

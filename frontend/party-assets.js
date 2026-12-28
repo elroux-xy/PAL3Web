@@ -4,8 +4,8 @@ import {characterURL} from "./resources.js";
 
 // Only the PAL3 idle export format is supported. No external glTF URIs,
 // script extensions, remote buffers or arbitrary scene hierarchies.
-export async function idleAsset(role,signal) {
-  const response=await fetch(characterURL(role),{signal});
+export async function idleAsset(role,signal,url=characterURL(role)) {
+  const response=await fetch(url,{signal});
   if(!response.ok) throw Error("待机模型不可用");
   const data=await response.arrayBuffer(),header=new DataView(data);
   const length=header.getUint32(12,true),start=28+length;
@@ -31,7 +31,9 @@ export async function idleAsset(role,signal) {
   geometry.setAttribute("position",position);
   geometry.setAttribute("normal",normal);
   geometry.userData.packedRole=role;
-  function sample(seconds) {
+  // Actors may share the read-only GLB tracks, but never the output buffers.
+  function sample(seconds,target=geometry) {
+    const {position,normal}=target.attributes;
     const a=keyAt(ticks,seconds),b=Math.min(ticks.length-1,a+1);
     const mix=a===b?0:(seconds-ticks[a])/(ticks[b]-ticks[a]);
     // Each nonzero key stores a delta from the rest mesh in metres.
@@ -41,5 +43,24 @@ export async function idleAsset(role,signal) {
     }
     position.needsUpdate=normal.needsUpdate=true;
   }
-  return {geometry,sample};
+  // Optional outfits are self-contained. Decode the maps from this exact
+  // buffer, without modifying the shared textures used by the party.
+  async function embeddedMap(index) {
+    const view=doc.bufferViews[doc.images[index].bufferView];
+    const png=new Uint8Array(data,start+view.byteOffset,view.byteLength);
+    const image=new Image();
+    const src=URL.createObjectURL(new Blob([png],{type:"image/png"}));
+    try {
+      image.src=src;
+      await image.decode();
+      const canvas=document.createElement("canvas");
+      canvas.width=image.naturalWidth;
+      canvas.height=image.naturalHeight;
+      canvas.getContext("2d").drawImage(image,0,0);
+      return canvas;
+    } finally {
+      URL.revokeObjectURL(src);
+    }
+  }
+  return {geometry,sample,embeddedMap};
 }

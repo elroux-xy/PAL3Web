@@ -5,6 +5,9 @@ export const modelKey="pal3.story.models";
 export const roleNames={101:"景天",102:"徐长卿",104:"雪见",105:"蓝龙葵",106:"红龙葵",107:"紫萱"};
 export const compact=matchMedia("(pointer:coarse)").matches || navigator.deviceMemory<=4;
 export let packages=[];
+export const outfitKeys={104:"xuejianOutfit",105:"blueOutfit",106:"redOutfit"};
+const outfits=new Set();
+export function casualEnabled(role) {return outfits.has(role);}
 let profile={};
 try {
   const saved=JSON.parse(localStorage.getItem(key));
@@ -14,8 +17,11 @@ const chosen=new Map();
 
 export function selection(pack,preferences=profile) {
   const saved=Object.hasOwn(preferences,pack.id) ? preferences[pack.id] : null;
-  return {enabled:typeof saved?.enabled==="boolean"?saved.enabled:pack.builtin,
+  const selected={enabled:typeof saved?.enabled==="boolean"?saved.enabled:pack.builtin,
     excluded:Array.isArray(saved?.excluded)?saved.excluded.filter(r=>Object.hasOwn(roleNames,r)):[]};
+  if(pack.builtin) for(const key of Object.values(outfitKeys))
+    if(saved?.[key]==="casual") selected[key]="casual";
+  return selected;
 }
 export function resolvePacks(rows,preferences=profile) {
   const active=new Map();
@@ -32,6 +38,12 @@ export function resolvePacks(rows,preferences=profile) {
 }
 export function configure(rows) {
   const active=resolvePacks(rows);
+  outfits.clear();
+  for(const [role,key] of Object.entries(outfitKeys)) {
+    const name="character/"+role,route=active.get(name);
+    if(route && rows.some(p=>p.builtin && p.assets?.[name]===route && selection(p)[key]==="casual"))
+      outfits.add(role);
+  }
   packages=rows;
   chosen.clear();
   for(const [k,v] of active) chosen.set(k,v);

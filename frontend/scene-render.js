@@ -17,6 +17,7 @@ import {assetURL} from "./resources.js";
 import * as THREE from "three";
 import {skyFaces} from "./skybox.js";
 import {outfit} from "./hd-models.js";
+import {casualBodyIndex,fieldCasual} from "./casual-outfit.js";
 import {hdModels} from "./model-quality.js";
 import {roleNames} from "./resource-profile.js";
 import {actorLight} from "./actor-light.js";
@@ -256,10 +257,14 @@ export function landscapePreview(renderer,scene,bounds,info) {
 
 // NPCs share the scene sampler's geometry. Only dress a visible party body,
 // never a prop, the shared pose, or a stand-in hidden by a scripted actor.
-function partyPose(root,meshes,clip,files) {
+function partyPose(root,meshes,motion,files,key,groups) {
   const actor={root,shade:new THREE.Color()};
+  const {clip}=motion;
+  const [,role,code]=/^role\/(\d+)\/(\w+)\.mv3$/.exec(key)??[];
+  const casual=role===root.userData.role?fieldCasual(role,actor.shade):null;
+  const bodyIndex=casual?casualBodyIndex(role,clip,code,groups):-1;
   const parts=meshes.map((mesh,index)=>{
-    const {geometry,material,name}=mesh,source=geometry.attributes.position;
+    const {geometry,material,name,frustumCulled}=mesh,source=geometry.attributes.position;
     let body,detail,version=-1;
     function prepare() {
       const map=material.uniforms?.base.value;
@@ -280,12 +285,18 @@ function partyPose(root,meshes,clip,files) {
       mesh.geometry=geometry;
       mesh.material=material;
       mesh.name=name;
+      mesh.frustumCulled=frustumCulled;
       mesh.scale.setScalar(1);
     }
     function update() {
       if (!mesh.visible || mesh.parent!==root) return;
       if (!hdModels) {
-        if (detail && mesh.geometry===body.geometry) restore();
+        if (mesh.geometry!==geometry) restore();
+        return;
+      }
+      if(index===bodyIndex && casual.apply(mesh,clip,code,motion.tick)) {
+        mesh.scale.setScalar(1/63.5);
+        mesh.frustumCulled=false;
         return;
       }
       if (!body) prepare();
@@ -304,8 +315,8 @@ function partyPose(root,meshes,clip,files) {
       }
     }
     function dispose() {
-      if (!body) return;
       restore();
+      if (!body) return;
       detail?.dispose();
       body.geometry.dispose();
       body.material.map.dispose();
@@ -319,7 +330,7 @@ function partyPose(root,meshes,clip,files) {
       if (hdModels) shade(actor);
       for (const part of parts) part.update();
     },
-    dispose(){for (const part of parts) part.dispose();}
+    dispose(){casual?.dispose();for (const part of parts) part.dispose();}
   };
 }
 
@@ -538,10 +549,10 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
         if (!parts.has(key)) {
           const meshes=poses.get(key).children.map(mesh=>mesh.clone());
           parts.set(key,meshes);
-          const clip=motions.get(key)?.clip;
-          if (clip && Object.hasOwn(roleNames,obj.role)) {
+          const motion=motions.get(key);
+          if (motion?.clip && Object.hasOwn(roleNames,obj.role)) {
             const files=lazyModels.get(key).map(part=>filenames[part.material]);
-            partyPoses.push(partyPose(n,meshes,clip,files));
+            partyPoses.push(partyPose(n,meshes,motion,files,key,lazyMotions.get(key).groups));
           }
         }
         if (current) n.remove(...parts.get(current));

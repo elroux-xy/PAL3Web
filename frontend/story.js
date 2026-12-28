@@ -545,7 +545,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     resetOnArrival.clear();
     clearTalkPost();
     for (const a of actors.values()) a.root.removeFromParent();
-    for (const a of sceneCast.values()) a.clip.root.removeFromParent();
+    for (const a of sceneCast.values()) {
+      a.clip.root.removeFromParent();
+      a.clip.disposeOutfit();
+    }
     clearActors();
     sceneCast.clear();
     // A fresh PAL3 scene creates Hua Ying in mode 1 before its init script.

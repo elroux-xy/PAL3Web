@@ -478,7 +478,7 @@ export async function createSimulator(api) {
     async function flee(a,forced=false) {
       if (options.script || (!forced && Math.random()*100>=fleeChance(a,foes))) {
         stage.announce(catalog.opening.escape[0],false,3000);
-        await stage.perform(a,[],"guard",()=>[]);
+        await stage.perform(a,[],"failedFlee",()=>[]);
         a.guard=false;
         return;
       }

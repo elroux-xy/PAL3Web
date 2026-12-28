@@ -382,7 +382,7 @@ function showTexture(pack,item,preview) {
   $("resolution").textContent = "正在解码…";
   img.onload = ()=>{ $("resolution").textContent = img.naturalWidth+" × "+img.naturalHeight+" px"; };
   img.onerror = ()=>{ $("resolution").textContent = "无法解码该贴图"; };
-  img.src = preview || assetURL("texture/"+pack+"/"+item.id);
+  img.src = preview?.toDataURL?.() ?? preview ?? assetURL("texture/"+pack+"/"+item.id);
   $("picture").showModal();
 }
 $("gallery").onclick = () => {
