@@ -44,9 +44,32 @@ export function correctEdge(world,level,p,options={}) {
   if (!l || fits(l,p.x,p.z,p.y) || sceneryCell(l,p.x,p.z)<0 ||
       world.layers.some(layer=>portal(layer,p))) return false;
   const {solid,contact,unsafe,occupied,floor,distance}=survey(world,level,options);
-  if (floor(p)===1 || distance(p)>1 || solid(p) || unsafe(p) || occupied(p)) return false;
+  if (floor(p)===1 || solid(p) || unsafe(p) || occupied(p)) return false;
   let best=TILE/2,target,fallback;
   const u=Math.floor((p.x-l.x)/TILE),v=Math.floor((p.z-l.z)/TILE);
+  const hasExit=q=>axes.some(([dx,dz])=>{
+    const end=q.clone();
+    return travel(l,end,dx*TILE,dz*TILE,undefined,undefined,true)>=TILE-.01 &&
+      !solid(end) && !unsafe(end) && !occupied(end);
+  });
+  // ARC coordinates can hug a blocked neighbour even when the current NAV
+  // tile reports distance 2 (Q07). Restore just enough clearance to slide,
+  // staying inside the same cell and preserving the axis along the wall.
+  if (distance(p)>1) {
+    const y=ground(l,p.x,p.z);
+    if (y===null || Math.abs(y-p.y)>4 || fits(l,p.x,p.z,y,p)) return false;
+    const x=l.x+(u+.5)*TILE,z=l.z+(v+.5)*TILE;
+    for (const q of [p.clone().set(x,y,p.z),p.clone().set(p.x,y,z),p.clone().set(x,y,z)]) {
+      const d=q.distanceTo(p);
+      if (d>best || !fits(l,q.x,q.z,y,p) || solid(q) || unsafe(q) || occupied(q) ||
+          world.layers.some(layer=>portal(layer,q)) || !hasExit(q)) continue;
+      best=d;target=q;
+    }
+    if (!target) return false;
+    p.copy(target);
+    options.items?.relocated();
+    return true;
+  }
   for (let i=u-1;i<=u+1;i++) for (let j=v-1;j<=v+1;j++) {
     const x=l.x+i*TILE,z=l.z+j*TILE;
     const q=p.clone().set(clamp(p.x,x+.2,x+TILE-.2),0,clamp(p.z,z+.2,z+TILE-.2));
@@ -63,11 +86,7 @@ export function correctEdge(world,level,p,options={}) {
     if (i!==u && j!==v) points.push(q.clone().set(insetX,q.y,insetZ));
     const candidate=points.find(r=>fits(l,r.x,r.z,r.y) && !contact(r) && !unsafe(r) &&
       !occupied(r) && !world.layers.some(layer=>portal(layer,r)));
-    if (!candidate || !axes.some(([dx,dz])=>{
-      const end=candidate.clone();
-      return travel(l,end,dx*TILE,dz*TILE,undefined,undefined,true)>=TILE-.01 &&
-        !solid(end) && !unsafe(end) && !occupied(end);
-    })) continue;
+    if (!candidate || !hasExit(candidate)) continue;
     if (!solid(candidate)) {best=d;target=candidate;}
     // Old M15/B saves can have only a scenery-covered foothold. The
     // verified outward step uses sceneryStep's existing one-way exit.

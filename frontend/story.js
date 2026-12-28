@@ -158,40 +158,37 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     return id===2 && (talk.script===1219 || talk.script===1007) ||
       id===1 && (talk.script===1005 || talk.script===1008) || id===4 && talk.script===1006;
   }
-  // When the waiting companion leads, leave a clickable portrait at the
-  // original spot. Hand the actor back before the first script instruction.
+  // Keep the scripted model at the conversation point even if the same
+  // companion leads. Only the walking actor uses the player's form override.
+  const waitingModels=new Map();
   let talkPost=null;
-  function markTalkPost(root,saved) {
-    const {storyActor:id,talk,level}=root.userData;
-    const post=new THREE.Sprite(new THREE.SpriteMaterial({depthWrite:false,opacity:0}));
+  function markTalkPost(actor,saved) {
+    const {root,role}=actor;
+    if (!waitingModels.has(role)) {
+      const model=actors.make(role);
+      contactShadow(model.root);
+      waitingModels.set(role,model);
+    }
+    talkPost=waitingModels.get(role);
+    talkPost.setHD(hdModels);
+    const post=talkPost.root;
     if (saved) post.position.fromArray(saved.position);
     else post.position.copy(root.position);
     post.rotation.y=saved?.yaw??root.rotation.y;
-    post.userData={talk,level};
-    post.center.set(.5,-.25);
-    post.scale.set(38,38,1);
+    post.userData.talk=root.userData.talk;
+    post.userData.level=root.userData.level;
     world.scene.add(post);
-    talkPost=post;
-    const face=game.field["scene/face/face"+id+"/face00"];
-    fxTexture(assetURL("texture/"+game.pack+"/"+face)).then(map=>{
-      if (post!==talkPost) return;
-      post.material.map=map;
-      post.material.opacity=1;
-      post.material.needsUpdate=true;
-    }).catch(error=>console.warn("对话头像加载失败",error));
   }
   function clearTalkPost() {
-    if (!talkPost) return;
-    talkPost.removeFromParent();
-    talkPost.material.dispose();
+    talkPost?.root.removeFromParent();
     talkPost=null;
   }
   function changeLeader(id) {
     const next=actors.get(id||-1);
     if (!next || next===player) return;
-    const previous=talkPost;
+    const previous=talkPost?.root;
     clearTalkPost();
-    if (tianmenTalk(next)) markTalkPost(next.root);
+    if (tianmenTalk(next)) markTalkPost(next);
     next.root.position.copy(player.root.position);
     next.root.userData.level=level();
     next.root.rotation.copy(player.root.rotation);
@@ -222,6 +219,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   const models=$("storyModels");
   function changeModels() {
     for (const actor of actors.values()) actor.setHD(hdModels);
+    talkPost?.setHD(hdModels);
     for (const actor of sceneCast.values()) actor.clip.setHD(hdModels);
     render();
   }
@@ -380,7 +378,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     const manual=controlled && allowInput && (!busy || jumping || riding) && !dockFocus && !voyage && !port;
     const distance=shot.length*(manual ? controls.zoom() : 1);
     // Cut away roofs close to the lens without zooming or pitching the camera.
-    const near=follow && world.cutaway && !dockFocus && !voyage?.pilot && !port ? distance*.68 : 1;
+    // M19/4 places a curtain ~9 GameBox units from the scripted lens.
+    // Use the PAL3 maze near plane here (2 Unity units, 20 GameBox each).
+    const near=follow && world.cutaway && !dockFocus && !voyage?.pilot && !port ? distance*.68 :
+      !follow && mapKey==="m19_4" ? 40 : 1;
     if (camera.near!==near) {
       camera.near=near;
       camera.updateProjectionMatrix();
@@ -408,6 +409,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     world.snow?.follow(!jumping && !maze?.movingPlatform?player:null,level());
     world.prepareFrame(renderer,camera,()=>{
       for (const actor of actors.values()) if (actor.root.visible) world.shadeActor(actor);
+      if (talkPost) world.shadeActor(talkPost);
     });
     showHull(world,steering()?.pilot,camera);
     if(hdModels) actorShadows(renderer,world.scene,camera);
@@ -2141,7 +2143,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     for (const a of actors.values())
       if (a!==player && a.root.visible && (a.root.userData.level??level())===level() && vm.programs[a.root.userData.talk.script])
         people.push(a.root);
-    if (talkPost && talkPost.userData.level===level()) people.push(talkPost);
+    if (talkPost?.root.userData.level===level()) people.push(talkPost.root);
     targets=[...entries.filter(allowed),...people.map(n=>{
       const script=n.userData.talk.script;
       const service=vm.programs[script]?.ops.find(([,op])=>op===100 || op===103 || op===119);
@@ -3410,6 +3412,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     }
     if (followSnow) followXuejian(seconds);
     for (const a of actors.values()) if (a.root.visible) a.sample(seconds);
+    talkPost?.sample(seconds);
     for (const a of sceneCast.values()) if (a.root.visible) a.clip.sample(seconds);
     fieldFx?.update(elapsed*1000);
     if (waterMagic) {
@@ -3559,7 +3562,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     checkpoint() {
       if (practice || voyage || !started || busy || !controlled || !allowInput || jobs.size) return null;
       return {code,city:cityId,level:level(),stealth:stealth.elapsed,
-        talkPost:talkPost ? {position:talkPost.position.toArray(),yaw:talkPost.rotation.y} : undefined,
+        talkPost:talkPost ? {position:talkPost.root.position.toArray(),yaw:talkPost.root.rotation.y} : undefined,
         controlledRole:playerRole(),fieldForm,petMode:followSnow ? 1 : Number(actors.get(5).root.visible)*2,
         snow:!!snowfall?.root.visible,flowerSkin:actors.get(5).skinName,
         npcs:world.people.children.map(n=>[n.userData.actorId,n.visible,n.rotation.y,n.position.toArray(),
@@ -3635,7 +3638,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (scene.controlledRole!=null) player=actors.get(scene.controlledRole||-1);
         else if (mapKey==="q05_n04" && stage()===10301 && actors.get(1).root.visible)
           player=actors.get(1); // Older saves predate controlledRole. Q05/1001 ends with 204(1).
-        if (scene.talkPost && tianmenTalk(player)) markTalkPost(player.root,scene.talkPost);
+        if (scene.talkPost && tianmenTalk(player)) markTalkPost(player,scene.talkPost);
         fieldForm=[0,1].includes(scene.fieldForm)?scene.fieldForm:null;
         syncForm(true);
         restorePet(scene);
