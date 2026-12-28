@@ -1,6 +1,7 @@
 import {requiredTexture} from "./network.js";
 import {assetURL} from "./resources.js";
 import {outfit} from "./hd-models.js";
+import {fieldCasual} from "./casual-outfit.js";
 import * as THREE from "three";
 import {actorFactory,huayingFlight} from "./story-actors.js";
 import {createClip} from "./motion.js";
@@ -9,7 +10,8 @@ import {followDistance,zoomDistance} from "./field-input.js";
 
 export async function loadHero(api,role="101") {
   const {items,pack}=await api("models");
-  const actions=await Promise.all(["c01","c02","c03"].map(code=>{
+  const codes=["c01","c02","c03"];
+  const actions=await Promise.all(codes.map(code=>{
     const item=items.find(i=>i.path.toLowerCase()==="role/"+role+"/"+code+".mv3");
     if (!item) throw Error("找不到角色的 "+code+" 动作");
     return api("model/"+pack+"/"+item.id+"?animation=true");
@@ -21,6 +23,7 @@ export async function loadHero(api,role="101") {
   tex.anisotropy=4;
   const root=new THREE.Group(), body=new THREE.Group();
   const shade=new THREE.Color();
+  const casual=fieldCasual(role,shade);
   root.add(body);
   body.scale.setScalar(1/63.5);
   // Most bodies blend C01/C02/C03 on a shared surface. Red Longkui
@@ -55,6 +58,10 @@ export async function loadHero(api,role="101") {
   root.add(shadow);
   const anchor=new THREE.Vector3(),back=new THREE.Vector3();
   let yaw=0,elevation=.34,distance=followDistance,action=0,elapsed=0,blend=1;
+  function dress({mesh,detail},clip,tick) {
+    if(hd && detail && parts.length===1 && casual?.apply(mesh,clip,codes[action],tick,blend)) return;
+    detail?.update(hd);
+  }
   function pose(next,dt,snap=false) {
     if (next!==action) {
       if(compatible){
@@ -64,19 +71,21 @@ export async function loadHero(api,role="101") {
         for(const p of parts) p.mesh.visible=false;
         parts=surfaces[next];
         for(const p of parts) p.mesh.visible=true;
-        blend=1;
+        // Red's MV3 meshes differ, but all her casual poses share one mesh.
+        blend=hd && casual?0:1;
       }
       action=next;elapsed=0;
     }
     elapsed+=dt;
     blend=snap?1:Math.min(1,blend+dt/.12);
-    const clip=clips[action];
-    parts.forEach(({position,from,detail},i)=>{
+    const clip=clips[action],tick=(elapsed*clip.hz)%clip.duration;
+    parts.forEach((part,i)=>{
+      const {position,from}=part;
       const values=position.array;
-      clip.sample(i,(elapsed*clip.hz)%clip.duration,values);
-      if (blend<1) for (let j=0;j<values.length;j++) values[j]=THREE.MathUtils.lerp(from[j],values[j],blend);
+      clip.sample(i,tick,values);
+      if (compatible && blend<1) for (let j=0;j<values.length;j++) values[j]=THREE.MathUtils.lerp(from[j],values[j],blend);
       position.needsUpdate=true;
-      detail?.update(hd);
+      dress(part,clip,tick);
     });
   }
   function spawn(layer,point,heading=0,restoring=false) {
@@ -173,7 +182,8 @@ export async function loadHero(api,role="101") {
     stepPose(walking,dt){pose(walking?1:0,dt);},
     setHD(value){
       hd=value;
-      for(const p of parts) p.detail?.update(hd);
+      const clip=clips[action];
+      for(const part of parts) dress(part,clip,(elapsed*clip.hz)%clip.duration);
       special?.setHD(hd);
     },
     face(p){body.rotation.y=Math.atan2(p.x-root.position.x,p.z-root.position.z);},

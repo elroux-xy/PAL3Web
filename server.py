@@ -1,10 +1,13 @@
-"""Read-only PAL3 resource browser for a trusted local network."""
+"""PAL3 resource browser for a trusted local network."""
+import asyncio
 import hashlib
 import json
 import logging
 import os
 import re
+import shutil
 import socket
+import tempfile
 import sys
 import webbrowser
 from functools import lru_cache
@@ -18,11 +21,12 @@ from deployment import endpoint
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.concurrency import run_in_threadpool
 from lzokay import LzokayError
 from mutagen import MutagenError
 from mutagen.mp3 import MP3
 
-from pal3.assets import asset_cache, cpk, mv3, pol, resource_packs, resource_versions, textures
+from pal3.assets import asset_cache, cpk, model_bundle, mv3, pol, resource_packs, resource_versions, textures
 from pal3.game import campaign, combat, equipment, game_data, opening, spell_effects, title_games
 from pal3.world import maze, scene_effects, scene_scripts, scenes
 
@@ -30,6 +34,7 @@ ROOT = Path(__file__).resolve().parent
 GAME = Path(os.getenv("PAL3_DIR", ROOT / "game")).resolve()
 DATA = Path(os.getenv("PAL3_DATA_DIR", ROOT)).resolve()
 HOST, PORT, ALLOWED = endpoint()
+INSTALLED = DATA / "installed-packs"
 URL = f"http://{'127.0.0.1' if HOST == '0.0.0.0' else HOST}:{PORT}/"
 
 
@@ -49,7 +54,7 @@ def resource_files(root):
     return sorted(packs, key=lambda p: p.as_posix().casefold()), sounds
 
 
-def snapshot():
+def snapshot(*, uploaded=True):
     packs, sounds = resource_files(GAME)
     # PAL3 stealth floors YN14/15 use WC20 for WC020. Follow Pal3.Unity's
     # exact-file precedence before assigning per-sound cache fingerprints.
@@ -58,6 +63,8 @@ def snapshot():
     titles = json.loads((ROOT / "titles.json").read_text(encoding="utf8"))
     versions = resource_versions.manifest(ROOT, GAME, packs, sounds)
     catalog, files, tags = resource_packs.scan(ROOT / "resourcepacks")
+    folder = model_bundle.active(INSTALLED) if uploaded is True else uploaded
+    catalog, files, tags = model_bundle.overlay(folder, (catalog, files, tags))
     versions.update(tags)
     cache = asset_cache.Derivatives(DATA / ".cache" / "derived", versions)
     return packs, sounds, titles, cache, catalog, files
@@ -145,12 +152,74 @@ def hd_catalog():
     return HD_CATALOG
 
 
+model_change = asyncio.Lock()
+
+
+async def receive_models(request):
+    if request.headers.get("content-type") != "application/zip":
+        raise HTTPException(415, "请选择模型整合包 ZIP")
+    length = request.headers.get("content-length", "0")
+    if not length.isdecimal() or len(length) > 10 or int(length) > model_bundle.LIMIT:
+        raise HTTPException(413, "模型包不能超过 128 MiB")
+    with tempfile.TemporaryFile(dir=INSTALLED) as stream:
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > model_bundle.LIMIT:
+                raise HTTPException(413, "模型包不能超过 128 MiB")
+            if chunk:
+                await run_in_threadpool(stream.write, chunk)
+        try:
+            return await run_in_threadpool(model_bundle.prepare, INSTALLED, stream)
+        except model_bundle.ERRORS as error:
+            raise HTTPException(400, "整合包不完整、损坏或格式不兼容，请使用原始 ZIP") from error
+
+
+@app.post("/api/hd-install")
+@app.delete("/api/hd-install")
+async def change_models(request: Request):
+    delivery = request.scope.get("model_delivery")
+    if not delivery or request.headers.get("x-pal3-import") != "1":
+        raise HTTPException(400, "请从高清资源包页面操作")
+    if model_change.locked():
+        raise HTTPException(409, "另一项模型操作正在进行，请稍后重试")
+    async with model_change:
+        pending = None
+        try:
+            if INSTALLED.is_symlink():
+                raise OSError
+            INSTALLED.mkdir(exist_ok=True)
+            old = model_bundle.active(INSTALLED)
+            if request.method == "POST":
+                pending = await receive_models(request)
+            elif old is None:
+                raise HTTPException(404, "没有通过网页安装的整合包")
+            async with delivery.check:
+                state = await run_in_threadpool(snapshot, uploaded=pending)
+                if pending and not any(p.get("installed") for p in state[4]):
+                    raise HTTPException(400, "模型包读取失败")
+                def publish():
+                    model_bundle.commit(INSTALLED, pending)
+                    install(state)
+                await delivery.publish(publish)
+                pending = None
+            if old:
+                await run_in_threadpool(shutil.rmtree, old, ignore_errors=True)
+            outfits = [r for r in model_bundle.OUTFITS if "hd-file/casual-characters/preview/"+r in state[5]]
+            return {"packages": state[4], "outfits": outfits}
+        except OSError as error:
+            raise HTTPException(503, "无法写入资源包目录，请检查可用空间和目录权限") from error
+        finally:
+            if pending:
+                shutil.rmtree(pending, ignore_errors=True)
+
+
 @app.get("/api/hd-file/{path:path}")
 def hd_file(path: str):
     entry = HD_FILES.get("hd-file/"+path)
     if entry:
         try:
-            if (entry.path.resolve().is_relative_to((ROOT/"resourcepacks").resolve())
+            if (any(entry.path.resolve().is_relative_to(root.resolve()) for root in (ROOT/"resourcepacks", INSTALLED))
                     and resource_versions.stamp(entry.path) == entry.stamp):
                 if entry.span:
                     offset, length = entry.span

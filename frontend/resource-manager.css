@@ -8,6 +8,9 @@
 .rpHead,.rpFooter{padding:16px 22px}
 .rpHead{border-bottom:1px solid var(--line)}
 .rpHead h2{font:600 21px var(--serif);margin:0}
+.rpInstall{border-bottom:1px solid var(--line);margin-bottom:14px;padding-bottom:8px}
+.rpInstall .rpPresets{margin:10px 0 6px}
+.rpInstall button[data-uninstall]{color:#863a31;background:#f6e7dd}
 .rpBody{overflow:auto;overscroll-behavior:contain;padding:18px 22px}
 .rpPresets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .rpPresets button,.rpFooter button{padding:7px 13px;border-radius:9px;color:var(--jade);background:#e6efe8;font-size:14px}
@@ -20,6 +23,8 @@
 .rpRoles{display:grid;gap:6px 26px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
 .rpRoles>div{border-top:1px solid #dfe8dc;padding:8px 0 4px}
 .rpRoles a{color:var(--jade);font-size:13px;text-decoration:none}
+#resourcePacks .rpOutfit{display:grid;grid-template-columns:5em minmax(0,1fr);border-top:1px solid var(--line);margin-top:8px;padding-top:10px}
+.rpOutfit select{min-width:0;max-width:100%;font-size:16px;padding:7px 10px}
 .rpFooter{border-top:1px solid var(--line);justify-content:flex-end}
 .rpFooter p{flex:auto}
 .rpFooter button[data-save]{background:var(--jade);color:white}

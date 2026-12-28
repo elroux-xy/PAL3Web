@@ -184,6 +184,7 @@ export function actorMotion(root,data) {
   const clip=createClip(data),meshes=root.children.slice();
   const sample=seconds=>{
     const time=(seconds*clip.hz)%clip.duration;
+    sample.tick=time;
     meshes.forEach((mesh,i)=>{
       const attr=mesh.geometry.attributes.position;
       clip.sample(i,time,attr.array);
@@ -192,6 +193,7 @@ export function actorMotion(root,data) {
     });
   };
   sample.clip=clip;
+  sample.tick=0;
   return sample;
 }
 

@@ -7,6 +7,7 @@ import {createClip} from "./motion.js";
 import {ground,terrain,TILE} from "./navigation.js";
 import {tilePoint} from "./exploration.js";
 import {outfit} from "./hd-models.js";
+import {casualBodyIndex,fieldCasual} from "./casual-outfit.js";
 
 // PAL3 ActorConstants. Some unarmed actions (hurt, faint, use item, flee)
 // have animated hand tags too. Only the armed actions use the equipped POL.
@@ -53,7 +54,8 @@ export async function actorFactory(api,data,equipped) {
       textures.set(m.id,requiredTexture(loader,assetURL("texture/"+data.pack+"/"+m.id)));
     }
     const hands=equipped && owners.has(role) && armed.has(name) ?
-      [model.sockets?.tag_weapon1,model.sockets?.tag_weapon2].filter(keys=>keys?.length).map(socketMotion) : [];
+      [model.sockets?.tag_weapon1,model.sockets?.tag_weapon2]
+        .map((keys,hand)=>keys?.length && {motion:socketMotion(keys),hand}).filter(Boolean) : [];
     actions.set(role+name,{model,clip:createClip(model),hands});
   }));
   for (let i=0;i<jobs.length;i+=5) await Promise.all(jobs.slice(i,i+5).map(job=>job()));
@@ -67,6 +69,13 @@ export async function actorFactory(api,data,equipped) {
     const idle=actions.has(role+"c01")?"c01":actions.has(role+"z0")?"z0":"z1";
     const walk=actions.has(role+"z4")?"z4":"z3";
     const root=new THREE.Group(),poses=new Map(),layouts=new Map();
+    // SCE 42 and manual form changes reuse the same actor. Cached poses
+    // must keep their own form even after role changes again.
+    const outfits=new Map();
+    function costume() {
+      if(!outfits.has(role)) outfits.set(role,fieldCasual(role,shade));
+      return outfits.get(role);
+    }
     let active,elapsed=0,loop=-1,hd=false;
     const obj={root,role,shade,auto:true,
       get body(){return active.group;},
@@ -120,7 +129,11 @@ export async function actorFactory(api,data,equipped) {
         }
         root.add(holder);
       }
-      active.hands.forEach((hand,i)=>hand.apply(holder.children[i],t));
+      active.hands.forEach(({motion,hand},i)=>{
+        const mesh=holder.children[i];
+        motion.apply(mesh,t);
+        if(active.bodyIndex>=0) active.casual.grip(active.group.children[active.bodyIndex],active.clip,mesh.position,t,hand);
+      });
     }
     let skin=null;
     function changeSkin(name) {
@@ -142,44 +155,53 @@ export async function actorFactory(api,data,equipped) {
       const finished=end>0 && elapsed>=end*obj.duration;
       if (finished && obj.auto && loop>0) return play(idle);
       const t=held ? active.holdTick : finished ? clip.duration-1 : (elapsed*clip.hz)%clip.duration;
-      if (active.hands.length) sampleHands(t);
       if (obj.weapon && active.socket) {
         active.socket.apply(obj.weapon,t);
         obj.weapon.position.divideScalar(63.5);
       }
       parts.forEach(({sample,update},i)=>{
         clip.sample(i,t,sample);
-        update();
+        update(t);
       });
+      // Resolve the costume and its hand pose before placing the weapons.
+      if (active.hands.length) sampleHands(t);
     }
     function mount(name) {
       const key=role+":"+(skin?.uuid??"")+(hd?hd+":":"")+name;
       if (!poses.has(key)) {
-        const {model,clip,hands}=actions.get(role+name);
+        // As in the explorer, keep red's atlas on a borrowed traversal
+        // clip, including while the outfit loads or quality changes.
+        const native=actions.get(role+name);
+        const {model,clip,hands}=native??actions.get("105"+name);
+        const materials=native?model.materials:actions.get("106c01").model.materials;
+        const code=name==="c01" ? data.idleMotion??name : name;
+        const casual=hd===true && !skin && costume();
+        const bodyIndex=casual?casualBodyIndex(role,clip,code,model.groups):-1;
         const group=new THREE.Group();
         const parts=model.groups.map((part,i)=>{
-          const map=skin??textures.get(model.materials[part.material].id)??null;
+          const map=skin??textures.get(materials[part.material].id)??null;
           const geometry=new THREE.BufferGeometry();
           geometry.setAttribute("position",new THREE.Float32BufferAttribute(part.xyz,3).setUsage(THREE.DynamicDrawUsage));
           geometry.setAttribute("uv",new THREE.Float32BufferAttribute(part.uv,2));
           geometry.setIndex(part.indices);
           const material=new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,alphaTest:.45});
           material.color=shade;
-          material.name=model.materials[part.material].name;
+          material.name=materials[part.material].name;
           const mesh=new THREE.Mesh(geometry,material);
           mesh.scale.setScalar(1/63.5);
           mesh.frustumCulled=false;
           group.add(mesh);
           const attr=geometry.attributes.position;
           const hdBody=hd===true && outfit(mesh,clip,i,role,material.name,layouts);
-          return {sample:attr.array,update(){
+          return {sample:attr.array,update(tick){
             attr.needsUpdate=true;
+            if(hdBody && i===bodyIndex && root.visible && root.parent && casual.apply(mesh,clip,code,tick)) return;
             if(hdBody) hdBody.update(true);
           }};
         });
         const frames=obj.weapon && model.sockets?.tag_weapon1;
         const holdTick=model.events?.findLast(e=>e.name==="hold" && e.tick>=0 && e.tick<clip.duration)?.tick;
-        poses.set(key,{group,clip,parts,hands,holdTick,socket:frames?.length?socketMotion(frames):null});
+        poses.set(key,{group,clip,parts,hands,casual,bodyIndex,holdTick,socket:frames?.length?socketMotion(frames):null});
       }
       disarm();
       if (active) root.remove(active.group);
@@ -199,7 +221,9 @@ export async function actorFactory(api,data,equipped) {
       // Q10/1001 asks the same guard to bar the gate again while held.
       // Keep the spear down until the corresponding release.
       if (count===-2 && obj.action===name && holding()) return 0;
-      mount(actions.has(role+name)?name:idle);
+      const borrow=role==="106" && hd===true && ["c04","c05","c052","c06","c07"].includes(name) &&
+        actions.has("105"+name) && costume();
+      mount(actions.has(role+name) || borrow?name:idle);
       elapsed=0;loop=count;
       sample(0);
       if (count===-2 && active.holdTick!=null) return active.holdTick/active.clip.hz;
@@ -214,7 +238,9 @@ export async function actorFactory(api,data,equipped) {
       layouts.clear();
       play(idle);
     };
-    Object.assign(obj,{play,sample,setHD,changeSkin});
+    Object.assign(obj,{play,sample,setHD,changeSkin,disposeOutfit(){
+      for(const outfit of outfits.values()) outfit?.dispose();
+    }});
     play("c01");
     return obj;
   }

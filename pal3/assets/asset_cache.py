@@ -122,22 +122,30 @@ class Delivery:
         self.active = 0
         self.updating = False
 
+    async def publish(self, change):
+        # A model replacement and a navigation refresh share one publication
+        # barrier. No in-flight FileResponse may outlive its old directory.
+        async with self.gate:
+            self.updating = True
+            try:
+                await self.gate.wait_for(lambda: not self.active)
+                change()
+            finally:
+                self.updating = False
+                self.gate.notify_all()
+
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         path = scope["path"]
-        if path in ("/", "/index.html", "/api/revision", "/api/manifest", "/healthz"):
+        if path == "/api/hd-install" and scope["method"] in ("POST", "DELETE"):
+            # Uploads do not hold the reader barrier during transfer/validation.
+            return await self.app(dict(scope, model_delivery=self), receive, send)
+        if path in ("/", "/index.html", "/api/revision", "/api/manifest", "/healthz", "/api/hd-catalog"):
             async with self.check:
                 publish = await run_in_threadpool(self.refresh)
                 if publish:
-                    async with self.gate:
-                        self.updating = True
-                        try:
-                            await self.gate.wait_for(lambda: not self.active)
-                            publish()
-                        finally:
-                            self.updating = False
-                            self.gate.notify_all()
+                    await self.publish(publish)
         async with self.gate:
             await self.gate.wait_for(lambda: not self.updating)
             self.active += 1

@@ -389,7 +389,15 @@
     <button type="button" data-icon="close" data-close aria-label="关闭"></button>
   </div>
   <div class="rpBody">
-    <p>导入模型包时，请在服务端把解压后的 resourcepacks 文件夹放到 server.py 旁，重启服务后在这里启用。</p>
+    <section class="rpInstall">
+      <strong>服务端模型整合包</strong>
+      <p>高精度模型与常服 · 直接选择 ZIP，无需解压。所有访问者都能安装、更新和卸载，影响所有设备。</p>
+      <div class="rpPresets">
+        <input type="file" data-zip accept=".zip,application/zip" hidden>
+        <button data-install>导入整合包</button><button data-uninstall hidden>卸载整合包</button>
+      </div>
+      <p data-result aria-live="polite"></p>
+    </section>
     <div class="rpPresets">
       <button data-preset="device"></button>
       <button data-preset="all">全部启用</button>

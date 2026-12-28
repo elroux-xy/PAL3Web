@@ -17,7 +17,7 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual({path for path in paths if path.startswith("/api/arc/")},
                          {"/api/arc/layout/{room}"})
         self.assertEqual({p for p in paths if p.startswith("/api/hd-")},
-                         {"/api/hd-catalog", "/api/hd-file/{path:path}"})
+                         {"/api/hd-catalog", "/api/hd-file/{path:path}", "/api/hd-install"})
         self.assertTrue(any(m.cls.__name__ == "TrustedHostMiddleware" for m in server.app.user_middleware))
 
     def test_static_inputs(self):
