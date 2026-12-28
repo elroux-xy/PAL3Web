@@ -114,4 +114,4 @@ python3 -I -B pack.py --out ../artifacts
 
 ### 校验与开发
 
-先确认源码或构建产物来自可信渠道。对照同一版本的 `SHA256SUMS.txt`，在 Windows PowerShell 运行 `Get-FileHash .\PAL3Web-v0.1.5-Windows-x64.zip -Algorithm SHA256`，或在 Linux 运行 `sha256sum PAL3Web-v0.1.5-Linux-Docker.tar.gz`。摘要可以发现文件变化，来源可信度需要另行确认。请勿以管理员身份运行不明启动器。
+先确认源码或构建产物来自可信渠道。对照同一版本的 `SHA256SUMS.txt`，在 Windows PowerShell 运行 `Get-FileHash .\PAL3Web-v0.1.6-Windows-x64.zip -Algorithm SHA256`，或在 Linux 运行 `sha256sum PAL3Web-v0.1.6-Linux-Docker.tar.gz`。摘要可以发现文件变化，来源可信度需要另行确认。请勿以管理员身份运行不明启动器。
