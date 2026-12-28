@@ -169,6 +169,7 @@ export function validateStorySave({scene:s},resources) {
       s.snow!=null && typeof s.snow!=="boolean" ||
       s.arcHeld!=null && (!Array.isArray(s.arcHeld) || !s.arcHeld.every(n=>Array.isArray(n) && Number.isInteger(n[0]) && typeof n[1]==="boolean")) ||
       !Array.isArray(s.cast) ||
+      s.talkPost!=null && (!point(s.talkPost.position) || !Number.isFinite(s.talkPost.yaw)) ||
       s.controlledRole!=null && (![0,1,2,3,4].includes(s.controlledRole) ||
         !s.cast.some(a=>a?.id===(s.controlledRole||-1))) ||
       !s.cast.every(a=>storyModels.has(a?.id) && point(a.position) && Number.isFinite(a.yaw)) ||
