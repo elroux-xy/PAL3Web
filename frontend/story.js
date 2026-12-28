@@ -150,13 +150,57 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   let moveMonsters,maze;
   const playerRole=()=>Math.max(0,player.root.userData.storyActor);
+  // Q10/1501 and 1004–1005 place party actors at conversation points
+  // without taking them out of the travelling party.
+  function tianmenTalk(a) {
+    if (mapKey!=="q10_q10" || !a.root.visible) return false;
+    const {storyActor:id,talk}=a.root.userData;
+    return id===2 && (talk.script===1219 || talk.script===1007) ||
+      id===1 && (talk.script===1005 || talk.script===1008) || id===4 && talk.script===1006;
+  }
+  // When the waiting companion leads, leave a clickable portrait at the
+  // original spot. Hand the actor back before the first script instruction.
+  let talkPost=null;
+  function markTalkPost(root,saved) {
+    const {storyActor:id,talk,level}=root.userData;
+    const post=new THREE.Sprite(new THREE.SpriteMaterial({depthWrite:false,opacity:0}));
+    if (saved) post.position.fromArray(saved.position);
+    else post.position.copy(root.position);
+    post.rotation.y=saved?.yaw??root.rotation.y;
+    post.userData={talk,level};
+    post.center.set(.5,-.25);
+    post.scale.set(38,38,1);
+    world.scene.add(post);
+    talkPost=post;
+    const face=game.field["scene/face/face"+id+"/face00"];
+    fxTexture(assetURL("texture/"+game.pack+"/"+face)).then(map=>{
+      if (post!==talkPost) return;
+      post.material.map=map;
+      post.material.opacity=1;
+      post.material.needsUpdate=true;
+    }).catch(error=>console.warn("对话头像加载失败",error));
+  }
+  function clearTalkPost() {
+    if (!talkPost) return;
+    talkPost.removeFromParent();
+    talkPost.material.dispose();
+    talkPost=null;
+  }
   function changeLeader(id) {
     const next=actors.get(id||-1);
     if (!next || next===player) return;
+    const previous=talkPost;
+    clearTalkPost();
+    if (tianmenTalk(next)) markTalkPost(next.root);
     next.root.position.copy(player.root.position);
     next.root.userData.level=level();
     next.root.rotation.copy(player.root.rotation);
-    player.root.visible=false;
+    if (previous) {
+      player.root.position.copy(previous.position);
+      player.root.rotation.copy(previous.rotation);
+      player.root.userData.level=previous.userData.level;
+      player.play("c01");
+    } else player.root.visible=false;
     player=next;player.root.visible=!voyage;player.play("c01");
     if (followSnow) followXuejian();
     goal=null;
@@ -168,7 +212,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   function together() {
     return state.party.includes(0) && player.root.visible &&
-      !state.party.some(id=>{const a=actors.get(id||-1);return a!==player && a.root.visible;});
+      !state.party.some(id=>{const a=actors.get(id||-1);return a!==player && a.root.visible && !tianmenTalk(a);});
   }
   function canChangeLeader() {
     return freeBeforeMenu() && !practice && !stealth.active && !voyage && !rounds.active &&
@@ -497,6 +541,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     resize();
     if (!restoring) resetArrival(state,nextKey,resetOnArrival);
     resetOnArrival.clear();
+    clearTalkPost();
     for (const a of actors.values()) a.root.removeFromParent();
     for (const a of sceneCast.values()) a.clip.root.removeFromParent();
     clearActors();
@@ -2096,6 +2141,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     for (const a of actors.values())
       if (a!==player && a.root.visible && (a.root.userData.level??level())===level() && vm.programs[a.root.userData.talk.script])
         people.push(a.root);
+    if (talkPost && talkPost.userData.level===level()) people.push(talkPost);
     targets=[...entries.filter(allowed),...people.map(n=>{
       const script=n.userData.talk.script;
       const service=vm.programs[script]?.ops.find(([,op])=>op===100 || op===103 || op===119);
@@ -2730,7 +2776,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         cityId==="q08" && [1001,1003,1005,1006,1007,1008,1009,1010,1011,1012,1013,1022,1023,1045,113,115,121,123,117,1601,1602,1603].includes(id) ||
         cityId==="q05" && stage()>=60100 && [511,515,519,1005,1006,1007,1009,1010,1012].includes(id) ||
         cityId==="q09" && [111,117,120,123,131,206,209,211,212,1001,1002,1006,1301,1302].includes(id) ||
-        cityId==="m15" && [105,1004,2036].includes(id) || cityId==="q10" && [1001,1002,1003,1004,1005,1301,2037].includes(id) ||
+        cityId==="m15" && [105,1004,2036].includes(id) ||
         cityId==="m16" && id===1001 ||
         cityId==="m17" && [1001,196,1201,500,501].includes(id)) {
       state.setLeader(0);changeLeader(0);
@@ -3507,12 +3553,13 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     changeLeader(id) {
       changeLeader(id);
       syncForm(true);
-      if (["m16","m17","m18"].includes(cityId)) refreshTargets();
+      if (["q10","m16","m17","m18"].includes(cityId)) refreshTargets();
     },
     inMaze:()=>!!world?.info.maze,session:()=>state,started:()=>started && !practice,visibility,themeId,timer,
     checkpoint() {
       if (practice || voyage || !started || busy || !controlled || !allowInput || jobs.size) return null;
       return {code,city:cityId,level:level(),stealth:stealth.elapsed,
+        talkPost:talkPost ? {position:talkPost.position.toArray(),yaw:talkPost.rotation.y} : undefined,
         controlledRole:playerRole(),fieldForm,petMode:followSnow ? 1 : Number(actors.get(5).root.visible)*2,
         snow:!!snowfall?.root.visible,flowerSkin:actors.get(5).skinName,
         npcs:world.people.children.map(n=>[n.userData.actorId,n.visible,n.rotation.y,n.position.toArray(),
@@ -3588,6 +3635,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (scene.controlledRole!=null) player=actors.get(scene.controlledRole||-1);
         else if (mapKey==="q05_n04" && stage()===10301 && actors.get(1).root.visible)
           player=actors.get(1); // Older saves predate controlledRole. Q05/1001 ends with 204(1).
+        if (scene.talkPost && tianmenTalk(player)) markTalkPost(player.root,scene.talkPost);
         fieldForm=[0,1].includes(scene.fieldForm)?scene.fieldForm:null;
         syncForm(true);
         restorePet(scene);
