@@ -130,7 +130,9 @@ export function fieldAtlas(view,button,leader,host) {
   button.setAttribute("aria-expanded","false");
   const canvas=root.querySelector("canvas"),ctx=canvas.getContext("2d");
   const [floor,list]=root.querySelectorAll("select"),title=root.querySelector("strong"),note=root.querySelector("output");
-  const canLead=()=>!!host.world()?.info.maze && !host.cameraMode?.();
+  const form=host.form;
+  const onFoot=()=>!!host.world() && !host.cameraMode?.();
+  const canLead=()=>onFoot() && (!host.canChange || host.canChange());
   const pointers=new Map(),blocked=[],cache=new Map();
   let map,world,points,selected,layer,width,height,scale,fit,cx,cy,last,drag,redraw;
   function project(x,y) {return [(x-cx)*scale+width/2,(y-cy)*scale+height/2];}
@@ -346,6 +348,12 @@ export function fieldAtlas(view,button,leader,host) {
     host.cancel();host.change(id);
   }
   button.onclick=toggle;leader.onclick=cycle;
+  form.onclick=()=>{
+    if (!root.hidden || !host.ready() || !canLead() || host.current()!==2) return;
+    host.cancel();
+    host.toggleForm();
+    host.canvas.focus({preventScroll:true});
+  };
   window.addEventListener("keydown",e=>{
     if (view.parentElement.hidden || view.closest("[inert]")) return;
     if (!root.hidden) {
@@ -371,11 +379,18 @@ export function fieldAtlas(view,button,leader,host) {
     }
   },true);
   function sync() {
-    const ready=!!host.ready(),maze=canLead();
+    const ready=!!host.ready(),show=onFoot() && host.party().length>1;
     if (button.disabled===ready) button.disabled=!ready;
-    if (leader.hidden===maze) leader.hidden=!maze;
-    const disabled=!ready || !root.hidden || host.party().length<2;
-    if (leader.disabled!==disabled) leader.disabled=disabled;
+    if (leader.hidden===show) leader.hidden=!show;
+    const locked=!ready || !root.hidden || !canLead();
+    if (leader.disabled!==(locked || !show)) leader.disabled=locked || !show;
+    const longkui=onFoot() && host.current()===2;
+    if (form.hidden===longkui) form.hidden=!longkui;
+    if (form.disabled!==locked) form.disabled=locked;
+    if (longkui) {
+      const label=host.isRed()?"切至蓝葵":"切至红葵";
+      if (form.textContent!==label) form.textContent=label;
+    }
     if (!root.hidden) {
       if (!ready || world!==host.world()) close(false);
       else track();

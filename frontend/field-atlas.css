@@ -44,7 +44,7 @@
   .fieldAtlas select {font-size:16px}
   .fieldAtlas :is(button,select) {min-height:44px}
   .fieldAtlas button {min-width:44px}
-  :is(#storyAtlas,#worldAtlas,#storyLeader,#worldLeader) {min-height:36px;min-width:44px;touch-action:manipulation}
+  :is(#storyAtlas,#worldAtlas,#storyLeader,#worldLeader,.leaderForm) {min-height:36px;min-width:44px;touch-action:manipulation}
 }
 @container (max-width:540px) or (max-height:315px) {
   .atlasHeader,.atlasTools {gap:4px;padding-inline:0}
@@ -61,6 +61,11 @@
   }
   :is(#world,#story):not(.expanded) :is(.worldBar,.storyBar)>* {flex:none;width:auto;max-width:150px}
   :is(#world,#story):not(.expanded) :is(#storyStage,#chapter) {display:none}
-  :is(#worldAtlas,#worldLeader,#storyAtlas,#storyLeader) {order:-1}
+  :is(#worldAtlas,#worldLeader,#storyAtlas,#storyLeader,.leaderForm) {order:-1}
+  #story .storyBar .storyPlace {display:none}
+  #story:not(.expanded) .storyBar>.storyGroup {max-width:none}
+  #story .storyBar :is(button,select) {min-height:36px;padding-inline:7px}
+  #story .storyBar {scrollbar-width:none}
+  #story #storyOptions {order:-1}
   #world:not(.expanded) #journey {max-height:108px;overflow-y:auto}
 }

@@ -162,32 +162,35 @@
   </section>
   <section id="story" hidden>
     <div class="storyBar">
-      <strong id="chapter">永安当</strong>
-      <span id="storyStage"></span>
+      <div class="storyPlace"><strong id="chapter">永安当</strong><span id="storyStage"></span></div>
       <button id="storyMenu" title="打开游戏菜单（Esc）" disabled>菜单</button>
       <button id="storyAtlas" title="开关场景地图（M）" aria-keyshortcuts="M" disabled>地图</button>
       <button id="storyLeader" title="切换领队（Tab）" aria-keyshortcuts="Tab" hidden>切换领队</button>
-      <button id="storySave" title="自由行动时保存进度" disabled>存档</button>
-      <button id="storyLoad" title="读取手动或自动存档" disabled>读档</button>
-      <button id="storyPadMode" class="padMode">方向键</button>
-      <select id="storyMovement" aria-label="移动方式" title="切换移动方式" disabled>
-        <option value="free">自由视角</option><option value="point">点击移动</option>
-      </select>
-      <select id="storyModels" data-graphics="models" aria-label="剧情角色模型" title="切换五位主角的模型，包括红葵和蓝葵" disabled>
-        <option value="original">原版模型</option><option value="hd">高精度模型</option>
-      </select>
-      <select id="storyWater" data-graphics="water" aria-label="水面效果" title="自动模式会根据设备和帧率调整倒影">
-        <option value="auto">水面 · 自动</option><option value="original">原版水面</option>
-        <option value="light">轻量波纹</option><option value="mirror">实时倒影</option><option value="advanced">高级水面</option>
-      </select>
-      <button id="storyPause" disabled>暂停</button>
-      <button id="storyAuto" aria-pressed="false">自动对白</button>
-      <select id="storySpeed" aria-label="剧情速度"><option value="1">原速</option><option value="2">2 倍</option><option value="4">4 倍</option></select>
-      <button id="storyReset">重来</button>
+      <button id="storyForm" class="leaderForm" title="切换龙葵外观，不影响剧情" hidden>切至红葵</button>
+      <div class="storyGroup" role="group" aria-label="存读档">
+        <button id="storySave" title="自由行动时保存进度" disabled>存档</button>
+        <button id="storyLoad" title="读取手动或自动存档" disabled>读档</button>
+      </div>
+      <div class="storyGroup" role="group" aria-label="剧情播放">
+        <button id="storyPause" disabled>暂停</button>
+        <button id="storyAuto" aria-pressed="false">自动对白</button>
+        <select id="storySpeed" aria-label="剧情速度"><option value="1">原速</option><option value="2">2 倍</option><option value="4">4 倍</option></select>
+      </div>
+      <button id="storyOptions" aria-expanded="false" aria-controls="storyExtra">选项</button>
       <button id="storyFull" data-icon="expand" title="剧情全屏"></button>
     </div>
     <dialog id="gameDialog" aria-label="游戏菜单"></dialog>
     <div id="theater">
+      <div id="storyExtra" role="group" aria-label="游玩选项" hidden>
+        <button id="storyPadMode" class="padMode">方向键</button>
+        <select id="storyMovement" aria-label="移动方式" title="切换移动方式" disabled>
+          <option value="free">自由视角</option><option value="point">点击移动</option>
+        </select>
+        <select id="storyModels" data-graphics="models" aria-label="剧情角色模型" title="切换五位主角的模型，包括红葵和蓝葵" disabled>
+          <option value="original">原版模型</option><option value="hd">高精度模型</option>
+        </select>
+        <button id="storyReset">重来</button>
+      </div>
       <canvas id="storyCanvas" tabindex="0" aria-label="永安当剧情"></canvas>
       <div id="storyPad" class="movePad" aria-label="移动" hidden></div>
       <button id="storySprint" aria-pressed="false" title="切换到奔跑" hidden>奔跑</button>
@@ -253,6 +256,7 @@
       <select id="district" aria-label="场景"></select>
       <button id="worldAtlas" title="开关场景地图（M）" aria-keyshortcuts="M" disabled>地图</button>
       <button id="worldLeader" title="切换领队（Tab）" aria-keyshortcuts="Tab" hidden>切换领队</button>
+      <button id="worldForm" class="leaderForm" title="切换龙葵外观，不影响剧情" hidden>切至红葵</button>
       <div class="vistas">
         <button id="hero" aria-pressed="false" disabled>景天</button>
         <button id="sail" hidden aria-pressed="false">行船预览</button>
