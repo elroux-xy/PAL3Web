@@ -47,44 +47,64 @@ async function flowerTrip(world,t,meshes,host,actor,owner) {
   if (!obj || !other || !exit || !ready() || !target()) return;
   const visible=actor.visible,scale=actor.scale.clone(),shadow=actor.getObjectByName("contactShadow");
   const original=actor.position.clone(),grounded=shadow?.visible;
+  const upright=actor.quaternion.clone(),focus=original.clone();
+  actor.userData.flowerFocus=focus;
   owner.restore=()=>{
     actor.visible=visible;
     actor.scale.copy(scale);
+    // Keep the yaw of a new scene if it has already reset the reused root.
+    if (owner.current() || actor.quaternion.x || actor.quaternion.z)
+      actor.quaternion.copy(upright);
+    delete actor.userData.flowerFocus;
     if (shadow) shadow.visible=grounded;
   };
   let landed=false;
-  // The 15 PAL3 flower meshes share the same open throat just behind
-  // the SCN pivot. The first CVD key snaps it shut in 1/12 s at 2x.
-  // Pull the body into the open flower before that key, not after it.
-  const throat=flower=>flower.localToWorld(new V(0,-18,-12));
-  const enter=throat(obj),leave=throat(other);
-  function pull(foot,mouth,f) {
+  // The 15 PAL3 flowers share one throat in local coordinates. The actor
+  // pitches head-first along the flight path, not around the camera axis.
+  const enter=obj.localToWorld(new V(0,-18,-12)),leave=other.localToWorld(new V(0,0,12));
+  const axis=new V(),tilt=new Quaternion();
+  function aim(from,to) {
+    host.face(to);
+    upright.copy(actor.quaternion);
+    axis.set(to.z-from.z,0,from.x-to.x).normalize();
+  }
+  function fly(from,to,f,out) {
     if (!ready()) return;
-    const s=f*f*(3-2*f);
-    actor.position.lerpVectors(foot,mouth,s);
-    actor.position.y+=4*s*(1-s)*TILE;
-    actor.scale.copy(scale).multiplyScalar(1-.8*s*s);
+    const s=f*f*(3-2*f),pitch=out?1-s:s;
+    // Clear the raised lower lip before the feet cross it.
+    actor.position.lerpVectors(from,to,out?s:s*s);
+    actor.position.y=from.y+(to.y-from.y)*s+(out?0:92*s*(1-s));
+    actor.quaternion.copy(upright).premultiply(tilt.setFromAxisAngle(axis,Math.PI/2*pitch));
+    actor.scale.copy(scale).multiplyScalar(1-.2*pitch);
+    // The camera trails the pull, then starts between the open exit
+    // and the bank so that the ejection is visible in the first frame.
+    focus.lerpVectors(from,to,out ? .5+.5*s : .55*s);
   }
   try {
     host.gait?.(false);
     host.sound("wg008");
     if (shadow) shadow.visible=false;
-    await tween(obj.userData.duration/4,f=>pull(original,enter,f),true);
+    aim(original,enter);
+    await tween(.32,f=>fly(original,enter,f,false),true);
     if (!ready()) return;
     actor.visible=false;
-    await tween(obj.userData.duration/4,f=>world.openDoor(t.id,f/2),true);
-    if (!ready()) return;
-    // Both field cameras follow the player root even while hidden.
-    // Cut to the paired flower before its reverse clip starts.
-    actor.position.copy(leave);
-    world.lens?.cut();
-    world.openDoor(id,.8);
-    await tween(other.userData.duration*.4,f=>world.openDoor(id,.8*(1-f)),true);
+    actor.quaternion.copy(upright);
+    const bite=obj.userData.duration/2;
+    await tween(bite+.06,f=>{
+      if (!ready()) return;
+      world.openDoor(t.id,Math.max(0,(f*(bite+.06)-.06)/bite));
+      focus.lerpVectors(original,enter,.55+.45*Math.min(1,f*3));
+    },true);
     const point=ready() && target();
     if (!point) return;
-    host.face(leave.clone().add(point).sub(other.position));
+    actor.position.copy(leave);
+    aim(leave,point);
     actor.visible=visible;
-    await tween(other.userData.duration/4,f=>pull(point,leave,1-f),true);
+    fly(leave,point,0,true);
+    world.lens?.cut();
+    await tween(.08,()=>{},true);
+    if (!ready()) return;
+    await tween(.35,f=>fly(leave,point,f,true),true);
     const end=ready() && target();
     if (!end) return;
     actor.position.copy(end);

@@ -163,6 +163,7 @@ export function validateStorySave({scene:s},resources) {
       !(s.locals instanceof Map) || ![...s.locals.values()].every(m=>m instanceof Map) ||
       !(s.toggles instanceof Map) || !s.triggers || Object.getPrototypeOf(s.triggers)!==Object.prototype ||
       !Object.values(s.triggers).every(list=>Array.isArray(list) && list.every(t=>t && typeof t==="object")) ||
+      s.petMode!=null && ![0,1,2].includes(s.petMode) ||
       s.followSnow!=null && typeof s.followSnow!=="boolean" ||
       s.flowerSkin!=null && (typeof s.flowerSkin!=="string" || !Object.hasOwn(resources.skins,s.flowerSkin)) ||
       s.snow!=null && typeof s.snow!=="boolean" ||
