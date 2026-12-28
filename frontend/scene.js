@@ -200,7 +200,9 @@ export async function explore(api,getTheater,music) {
       next.takeOver(hero);
       if (journey.locked) journey.reset();
       hero.root.removeFromParent();
-      hero=next;role=id;roleName=roles.selectedOptions[0].text;
+      hero=next;role=id;
+      if (partySlot()===2) longkui=role;
+      roleName=roles.selectedOptions[0].text;
       // Zixuan and Changqing share the explorer's fourth slot.
       party.alignExplorer(partySlot());
       $("hero").textContent=roleName;
@@ -216,6 +218,8 @@ export async function explore(api,getTheater,music) {
   };
   // Both Longkui appearances use the same inventory, vitals and party slot.
   const roleIds=["101","104","105","107","102"];
+  let longkui="105";
+  const appearance=id=>id===2?longkui:roleIds[id];
   const partySlot=()=>roleIds.indexOf(role==="106"?"105":role);
   const dialog=$("gameDialog"),menuButton=$("worldMenu");
   let insideFly=false,restoredRoom,resume;
@@ -228,14 +232,16 @@ export async function explore(api,getTheater,music) {
       {position:camera.position,angle:camera.rotation.y+Math.PI},
     points:n=>mapPoints(world,catalog,n,{climbs:maze?.climbs,enabled:e=>journey.exits.some(a=>a.id===e.id)}),
     cancel(){keys.clear();pad.cancel();drag=null;},
-    change(id){roles.value=roleIds[id];roles.onchange();}
+    form:$("worldForm"),isRed:()=>role==="106",
+    toggleForm(){roles.value=role==="106"?"105":"106";roles.onchange();},
+    change(id){roles.value=appearance(id);roles.onchange();}
   });
   function checkpoint() {
     const monsters=world.people.children.filter(n=>n.fieldAI && n.visible).map(n=>({
       id:n.userData.actorId,level:n.userData.level,position:n.position.toArray(),yaw:n.rotation.y,
       route:n.patrol?.save(),motion:n.fieldAI.save()
     }));
-    return {city:world.info.city,code:world.info.code,level,role,heading:hero.heading,facing:hero.facing,
+    return {city:world.info.city,code:world.info.code,level,role,longkui,heading:hero.heading,facing:hero.facing,
       position:hero.root.position.toArray(),state,stages:stageSelection,events,monsters};
   }
   function validateExplorer(record) {
@@ -307,10 +313,10 @@ export async function explore(api,getTheater,music) {
         maze:world.info.maze,name:$("placeName").textContent,
         leader:partySlot,
         async change(id) {
-          if (roles.disabled || !world?.info.maze || token!==serial) return false;
-          roles.value=roleIds[id];
+          if (roles.disabled || !world || journey.locked || items.focus || token!==serial) return false;
+          roles.value=appearance(id);
           await roles.onchange();
-          return role===roleIds[id];
+          return role===appearance(id);
         },
         snapshot(target) {
           draw();
@@ -332,6 +338,7 @@ export async function explore(api,getTheater,music) {
       keys.clear();pad.cancel();
       hero.root.removeFromParent();
       role=roles.value=saved.role;
+      longkui=partySlot()===2?role:saved.longkui==="106"?"106":"105";
       hero=cache.get(role);hero.setHD(hdModels);
       roleName=roles.selectedOptions[0].text;
       $("hero").textContent=roleName;

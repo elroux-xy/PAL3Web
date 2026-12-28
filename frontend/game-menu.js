@@ -915,12 +915,13 @@ export function gameMenu(data,dialog,story) {
     let focus=null;
     const actors=new Map(),tiles=[];
     const maze=inMaze();
+    const canLead=field?!field.locked:testing?maze:story.canChangeLeader();
     if (testing && !field) button(controls,maze?"模拟城镇":"模拟迷宫",()=>{
       simulateMaze=!simulateMaze;draw();
     });
     async function lead(id) {
       if (id===ids[0]) return;
-      if (!maze) return notice("非迷宫，不可更换队列");
+      if (!canLead) return notice(testing && !field?"非迷宫，不可更换队列":"现在不能切换领队");
       if (field) {
         const source=book;
         if (source.inert) return;
@@ -969,7 +970,7 @@ export function gameMenu(data,dialog,story) {
       const hero=data.heroes[id];
       const leader=["jingtian","xuejian","longkui","zixuan","changqing"][id];
       const head=icon(hero.name,"lineup/head"+id,52+i*80,27,()=>lead(id),
-        maze && i===0?"lineup/"+leader+"_lead":null);
+        canLead && i===0?"lineup/"+leader+"_lead":null);
       head.dataset.sound="wa001";
       head.classList.add("gTeamHead");
       tintHead(head,id);

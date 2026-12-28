@@ -5,7 +5,6 @@ import {updateGuard} from "./updates.js";
 import {suspended,watchRenderer,gameTime} from "./activity.js";
 import {fieldReach,staticLayer,npcReach} from "./field-reach.js";
 import {jumpZones,jumpSafe,jumpPose} from "./maze-jump.js";
-import {waterSelector} from "./scene-budget.js";
 import {renderScale} from "./render-scale.js";
 import {iphone} from "./touch-pad.js";
 import {assetURL,playMovie} from "./resources.js";
@@ -150,16 +149,31 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (followSnow) followXuejian();
   }
   let moveMonsters,maze;
-  const playerRole=()=>player===actors.get(1)?1:player===actors.get(-1)?0:state.party[0];
+  const playerRole=()=>Math.max(0,player.root.userData.storyActor);
   function changeLeader(id) {
     const next=actors.get(id||-1);
     if (!next || next===player) return;
     next.root.position.copy(player.root.position);
+    next.root.userData.level=level();
     next.root.rotation.copy(player.root.rotation);
     player.root.visible=false;
     player=next;player.root.visible=!voyage;player.play("c01");
     if (followSnow) followXuejian();
     goal=null;
+  }
+  // Use the SCE 42 appearance during scripts, including town transitions.
+  let fieldForm=null,townCast=null;
+  function syncForm(field) {
+    actors.get(2).setLongkuiMode((field && player===actors.get(2)?fieldForm:null)??state.longkuiMode??0);
+  }
+  function together() {
+    return state.party.includes(0) && player.root.visible &&
+      !state.party.some(id=>{const a=actors.get(id||-1);return a!==player && a.root.visible;});
+  }
+  function canChangeLeader() {
+    return freeBeforeMenu() && !practice && !stealth.active && !voyage && !rounds.active &&
+      !jobs.size && !items?.focus && !feedback.loading && player.action!=="z05" &&
+      player===actors.get(state.party[0]||-1) && together();
   }
   const models=$("storyModels");
   function changeModels() {
@@ -362,7 +376,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
        pivot:items?.focus??(worldTurn.x || worldTurn.y || worldTurn.z?null:center),
        distance,paused:dialog.open || paused || !!waitMovie || !$("fieldPanel").hidden});
   }
-  waterSelector($("storyWater"),render);
+  window.addEventListener("pal3-graphics",render);
   let restoringScene=false,entryDoor;
   function tween(duration,update=()=>{},realTime=false) {
     // The load dialog suspends frame(). Resolve init poses (e.g. Q05/1501
@@ -568,7 +582,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     // Q16/1501 also places companions separately. A maze leader must not
     // become their own conversation target on arriving in Anxi.
     if (!restoring && (previousCity==="m06" && cityId==="q04" || mapKey==="q16_q16")) state.setLeader(0);
-    player=actors.get(state.party[0]||-1);
+    // In town arrival scripts, -1 is Jingtian even if the walking leader
+    // was a companion. The saved cast is restored separately below.
+    const townEntry=!restoring && (!world.info.maze || townCast===vm) && state.party.includes(0);
+    player=actors.get(townEntry?-1:state.party[0]||-1);
     const motion={
       current:active,player:()=>player.root,
       face:p=>player.root.rotation.y=Math.atan2(p.x-player.root.position.x,p.z-player.root.position.z),
@@ -1138,6 +1155,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         });
       }
       case 42:
+        fieldForm=null;
         state.longkuiMode=x;
         actors.get(2).setLongkuiMode(x);
         break;
@@ -2685,6 +2703,16 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   async function trigger(id,execute=null) {
     atlas.close(false);
     if (busy) return;
+    showOptions(false);
+    // Keep party order (and poison counters) untouched for ordinary town
+    // visits. Never take over a split team or a scripted solo Xuejian.
+    if (id!=null) {
+      syncForm(false);
+      if (!world.info.maze && player===actors.get(state.party[0]||-1) && together()) {
+        townCast=vm; // Keep -1 stable if this same script continues inside a maze.
+        changeLeader(0);
+      }
+    }
     if (cityId==="m06" && id===1602 || mapKey==="q01_x" && id===1005 && stage()===31100 ||
         mapKey==="m08_1b" && id===1002 || mapKey==="q06_q06" && [1001,1002].includes(id) ||
         mapKey==="m09_3" && [1001,1002,1201].includes(id) ||
@@ -2709,6 +2737,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     }
     stealth.hide();
     busy=true;
+    atlas.sync();
     hud.hide();controls.cancel();goal=null;
     actions.hidden=true;
     $("storyHint").textContent="剧情播放中 · 可在顶部调节速度";
@@ -2728,13 +2757,19 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         progress();
         return;
       }
+      if (id!=null && player===actors.get(-1) && state.party[0] && allowInput && controlled &&
+          !stealth.active && !voyage && together()) changeLeader(state.party[0]);
+      syncForm(true);
       player.play("c01");
       progress();
       refreshTargets();
       if (location.hash==="#game" && !world.info.maze) autoPending=true;
       nextCapture=Math.min(nextCapture,gameTime()+1000);
     } catch(e) {if (vm===script) fail(e);}
-    finally {if (speaker) speaker.userData.speaking=false;}
+    finally {
+      if (townCast===script) townCast=null;
+      if (speaker) speaker.userData.speaking=false;
+    }
   }
   function storyMachine() {
     const machine=new ScriptMachine(data.programs,dispatch,Math.random,state,game);
@@ -2762,6 +2797,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     resize();
     stealth.reset();
     guards=[];
+    fieldForm=townCast=null;
     actors.get(2).setLongkuiMode(0);
     adjacent.cancel();
     feedback.clear();feedback.progress(null);standingOn=null;
@@ -3078,7 +3114,17 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     const btn=e.currentTarget;
     btn.setAttribute("aria-pressed",String(btn.getAttribute("aria-pressed")!=="true"));
   };
-  $("storyReset").onclick=()=>{finishRecording();preview().catch(fail);};
+  const options=$("storyOptions"),extra=$("storyExtra");
+  function showOptions(show) {
+    extra.hidden=!show;
+    options.setAttribute("aria-expanded",String(show));
+  }
+  options.onclick=()=>showOptions(extra.hidden);
+  document.addEventListener("pointerdown",e=>{
+    if (!extra.hidden && !extra.contains(e.target) && !options.contains(e.target)) showOptions(false);
+  },true);
+  extra.addEventListener("change",()=>showOptions(false));
+  $("storyReset").onclick=()=>{showOptions(false);finishRecording();preview().catch(fail);};
   $("beginStory").onclick=()=>start(false);
   $("beginRoom").onclick=()=>start(true);
   $("skipMovie").onclick=line.onclick=poem.onclick=()=>advance();
@@ -3183,6 +3229,12 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   };
   const atlas=fieldAtlas(box,$("storyAtlas"),$("storyLeader"),{
     canvas,world:()=>world,level,party:()=>state?.party??[],current:playerRole,
+    canChange:canChangeLeader,form:$("storyForm"),isRed:()=>player.role==="106",
+    toggleForm(){
+      fieldForm=player.role==="106"?0:1;
+      syncForm(true);
+      hud.invalidate();
+    },
     ready:()=>free() && !practice && !stealth.active && !rounds.active && !jumping && !feedback.loading &&
       !waitLine && !waitMovie && !jobs.size && !items?.focus && $("fieldPanel").hidden &&
       player.root.visible && player.action!=="z05" && !!layer,
@@ -3192,7 +3244,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       return inRoom()?t?.active!==false:!!t && allowedOn(t,n);
     }}),
     cancel() {
-      controls.cancel();
+      showOptions(false);controls.cancel();
       if (goal) {goal=null;$("storyHint").textContent=fieldHelp();}
     },
     change(id) {
@@ -3208,6 +3260,9 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (q) goal={points:[q],manualJump:true};
   }
   window.addEventListener("keydown",e=>{
+    if (!extra.hidden && !$("story").hidden && !dialog.open && e.code==="Escape") {
+      e.preventDefault();showOptions(false);options.focus();return;
+    }
     if (fighting || rounds.active || !$("fieldPanel").hidden || $("story").hidden || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select,input")) return;
     if (e.target.id==="storySprint" && ["Space","Enter"].includes(e.code)) return;
     if (e.code==="Escape" && !waitMovie) {
@@ -3448,15 +3503,17 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     canGuide:id=>freeBeforeMenu() && items?.canGuide(id),
     returnToEntrance:()=>trigger(2101),
     useGuide:id=>items.useGuide(id,state,player.root.position),
+    canChangeLeader,
     changeLeader(id) {
       changeLeader(id);
+      syncForm(true);
       if (["m16","m17","m18"].includes(cityId)) refreshTargets();
     },
     inMaze:()=>!!world?.info.maze,session:()=>state,started:()=>started && !practice,visibility,themeId,timer,
     checkpoint() {
       if (practice || voyage || !started || busy || !controlled || !allowInput || jobs.size) return null;
       return {code,city:cityId,level:level(),stealth:stealth.elapsed,
-        controlledRole:playerRole(),petMode:followSnow ? 1 : Number(actors.get(5).root.visible)*2,
+        controlledRole:playerRole(),fieldForm,petMode:followSnow ? 1 : Number(actors.get(5).root.visible)*2,
         snow:!!snowfall?.root.visible,flowerSkin:actors.get(5).skinName,
         npcs:world.people.children.map(n=>[n.userData.actorId,n.visible,n.rotation.y,n.position.toArray(),
           n.userData.talk.script,n.userData.level,n.patrol?.save(),n.fieldAI?.save()]),
@@ -3531,6 +3588,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (scene.controlledRole!=null) player=actors.get(scene.controlledRole||-1);
         else if (mapKey==="q05_n04" && stage()===10301 && actors.get(1).root.visible)
           player=actors.get(1); // Older saves predate controlledRole. Q05/1001 ends with 204(1).
+        fieldForm=[0,1].includes(scene.fieldForm)?scene.fieldForm:null;
+        syncForm(true);
         restorePet(scene);
         if (scene.flowerSkin) actors.get(5).changeSkin(scene.flowerSkin);
         maze?.restorePlayer();

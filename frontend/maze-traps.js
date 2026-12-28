@@ -47,14 +47,17 @@ async function flowerTrip(world,t,meshes,host,actor,owner) {
   if (!obj || !other || !exit || !ready() || !target()) return;
   const visible=actor.visible,scale=actor.scale.clone(),shadow=actor.getObjectByName("contactShadow");
   const original=actor.position.clone(),grounded=shadow?.visible;
-  const upright=actor.quaternion.clone(),focus=original.clone();
+  // Field input steers by writing rotation.y. Decomposing a quaternion
+  // beyond +/-90 degrees can leave two half-turns on X/Z, mirroring the
+  // next turn. Preserve the actual Euler angles across both flight legs.
+  const facing=actor.rotation.clone(),upright=new Quaternion(),focus=original.clone();
   actor.userData.flowerFocus=focus;
   owner.restore=()=>{
     actor.visible=visible;
     actor.scale.copy(scale);
     // Keep the yaw of a new scene if it has already reset the reused root.
     if (owner.current() || actor.quaternion.x || actor.quaternion.z)
-      actor.quaternion.copy(upright);
+      actor.rotation.copy(facing);
     delete actor.userData.flowerFocus;
     if (shadow) shadow.visible=grounded;
   };
@@ -65,7 +68,8 @@ async function flowerTrip(world,t,meshes,host,actor,owner) {
   const axis=new V(),tilt=new Quaternion();
   function aim(from,to) {
     host.face(to);
-    upright.copy(actor.quaternion);
+    facing.copy(actor.rotation);
+    upright.setFromEuler(facing);
     axis.set(to.z-from.z,0,from.x-to.x).normalize();
   }
   function fly(from,to,f,out) {
@@ -88,7 +92,7 @@ async function flowerTrip(world,t,meshes,host,actor,owner) {
     await tween(.32,f=>fly(original,enter,f,false),true);
     if (!ready()) return;
     actor.visible=false;
-    actor.quaternion.copy(upright);
+    actor.rotation.copy(facing);
     const bite=obj.userData.duration/2;
     await tween(bite+.06,f=>{
       if (!ready()) return;
