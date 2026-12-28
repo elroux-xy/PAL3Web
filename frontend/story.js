@@ -29,7 +29,7 @@ import * as THREE from "three";
 import {loadWorld} from "./scene-render.js";
 import {adjacentScenes} from "./scene-stream.js";
 import {interactions,inside,grid,findPath,jumpLanding,investigationRange,investigationDistance,nearestInteraction} from "./campaign.js";
-import {actorEffects,cast,route} from "./story-actors.js";
+import {actorEffects,cast,huayingFlight,route} from "./story-actors.js";
 import {prepareEffects} from "./ios-effects.js";
 import {storySounds} from "./story-sound.js";
 import {learners,lesson,teach} from "./crafting.js";
@@ -121,15 +121,32 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     }
     snowfall.root.visible=true;
   }
-  // PAL3 HuaYingController follows Xuejian until SCE 88 switches to solo
-  // flight. One Unity unit is 20 GameBox units, with the X axis reversed.
-  function followXuejian() {
-    const snow=actors.get(1),pet=actors.get(5).root;
-    pet.visible=snow.root.visible;
-    if (!pet.visible) return;
-    const box=snow.motionBounds();
-    pet.position.set(-16,box.max.y-box.min.y-16,-20).applyQuaternion(snow.root.quaternion).add(snow.root.position);
-    pet.rotation.y=snow.root.rotation.y;
+  const flyPet=huayingFlight(actors.get(5));
+  const snowIdle=actors.get(1).motionBounds(),snowHeight=snowIdle.max.y-snowIdle.min.y;
+  function followXuejian(dt=0) {
+    const snow=actors.get(1),root=snow.root;
+    // C07 contains its own Hua Ying mesh.
+    flyPet(root,root.rotation.y,snowHeight,dt,root.visible && snow.action!=="c07");
+  }
+  function setPetMode(mode) {
+    followSnow=mode===1;
+    if (followSnow) followXuejian();
+    else actors.get(5).root.visible=mode===2;
+  }
+  function restorePet(scene) {
+    if (scene.petMode!=null) return setPetMode(scene.petMode);
+    // Older ARC imports kept only mode != 0. A hidden pet must stay hidden.
+    const visible=actors.get(5).root.visible;
+    if (scene.arcHeld && scene.followSnow==null) return setPetMode(visible?1:0);
+    // Older web saves reset followSnow to false on map changes. Preserve
+    // explicit init overrides and solo actors. A deployed Xuejian can
+    // recover her hidden companion even in regions with later cutscenes.
+    if (scene.followSnow===false && followSnow) {
+      const mayPark=visible && Object.values(vm.programs).some(script=>
+        script.ops.some(([,op,args])=>op===89 || op===88 && args[0]===2));
+      followSnow=world.info.maze && state.party.includes(1) && !mayPark;
+    } else if (scene.followSnow) followSnow=true;
+    if (followSnow) followXuejian();
   }
   let moveMonsters,maze;
   const playerRole=()=>player===actors.get(1)?1:player===actors.get(-1)?0:state.party[0];
@@ -140,6 +157,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     next.root.rotation.copy(player.root.rotation);
     player.root.visible=false;
     player=next;player.root.visible=!voyage;player.play("c01");
+    if (followSnow) followXuejian();
     goal=null;
   }
   const models=$("storyModels");
@@ -212,7 +230,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (cityId==="m24" && (vm.script===1005 && id===6324 || vm.script===1006 && id===6323)) return;
     inventoryNotice(id,count);
   };
-  for (const a of actors.values()) contactShadow(a.root);
+  for (const [id,a] of actors) if (id!==5) contactShadow(a.root);
   function serviceMusic(track) {
     if (track==="NONE") {audio.pause();resumeAudio=false;}
     else {music(track);audio.loop=true;playback();}
@@ -309,7 +327,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       camera.updateProjectionMatrix();
     }
     if (dockFocus) center.copy(dockFocus.position);
-    else if (follow) center.copy((actorFocus??player.root).position).y+=30-(actorFocus?0:jumpHeight);
+    else if (follow) center.copy(actorFocus?.position??player.root.userData.flowerFocus??player.root.position).y+=30-(actorFocus?0:jumpHeight);
     if (items?.focus) center.copy(items.focus).y+=20;
     if (world.cutaway) world.cutaway.value.set(center.x,center.y,center.z,Number(follow && !voyage && !dockFocus));
     camera.position.copy(center).add(orient(shot.yaw,shot.pitch,distance));
@@ -467,7 +485,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     for (const a of sceneCast.values()) a.clip.root.removeFromParent();
     clearActors();
     sceneCast.clear();
-    followSnow=false;
+    // A fresh PAL3 scene creates Hua Ying in mode 1 before its init script.
+    followSnow=true;
     fieldFx?.dispose();fieldFx=null;fxTarget=null;
     waterMagic=null; // The old scene disposes its particle batch.
     items?.dispose();
@@ -537,7 +556,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     moveMonsters=fieldMonsters(world,area,game);
     world.scene.background ??=new THREE.Color(code==="yn09a" ? 0x121425 : 0x182322);
     for (const a of actors.values()) {
-      a.auto=true;a.root.visible=false;a.root.rotation.y=0;
+      a.auto=true;a.root.visible=false;a.root.rotation.set(0,0,0);
       delete a.root.userData.level;
       a.root.userData.talk={script:0,name:a.role};
       a.play("c01");
@@ -556,7 +575,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (name==="c07" && player.role==="104") companion.visible=false;
         const duration=player.play(name,name==="c02" || name.startsWith("c05")?-1:1);
         await tween(wait??duration,move);
-        if (active()) companion.visible=visible;
+        if (active() && !followSnow) companion.visible=visible;
       }
     };
     world.motion=motion;
@@ -1290,10 +1309,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       }
       case 86:return showCaption(x,y);
       case 88:
-        followSnow=x===1 && (["q04","m08","m10","q08","q09","m15","q10","q14","m22","m24","m25"].includes(cityId) || cityId==="q05" && [509,511,1004,1007].includes(vm.script) ||
-          mapKey==="q01_x" && stage()>=31100);
-        if (followSnow) followXuejian();
-        else actors.get(5).root.visible=x===2;
+        if (x===0 || x===1 || x===2) setPetMode(x);
         break;
       case 115:if (!(x==="pal3op" && skipIntro)) return film(x);break;
       case 117:case 128:
@@ -2859,7 +2875,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   function recoveryOptions() {
     return {maze,items,entries,get cast(){
-      return [...actors.values()].filter(a=>a!==player).map(a=>a.root);
+      return [...actors.values()].filter(a=>a!==player && !(followSnow && a===actors.get(5))).map(a=>a.root);
     }};
   }
   function nudge() {
@@ -3264,7 +3280,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (track) items.updatePoison(dt,state,playerRole(),layer,player.root.position,camera);
       }
     }
-    if (followSnow) followXuejian();
+    if (followSnow) followXuejian(seconds);
     for (const a of actors.values()) if (a.root.visible) a.sample(seconds);
     for (const a of sceneCast.values()) if (a.root.visible) a.clip.sample(seconds);
     fieldFx?.update(elapsed*1000);
@@ -3413,7 +3429,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     checkpoint() {
       if (practice || voyage || !started || busy || !controlled || !allowInput || jobs.size) return null;
       return {code,city:cityId,level:level(),stealth:stealth.elapsed,
-        controlledRole:playerRole(),followSnow,snow:!!snowfall?.root.visible,flowerSkin:actors.get(5).skinName,
+        controlledRole:playerRole(),petMode:followSnow ? 1 : Number(actors.get(5).root.visible)*2,
+        snow:!!snowfall?.root.visible,flowerSkin:actors.get(5).skinName,
         npcs:world.people.children.map(n=>[n.userData.actorId,n.visible,n.rotation.y,n.position.toArray(),
           n.userData.talk.script,n.userData.level,n.patrol?.save(),n.fieldAI?.save()]),
         stage:$("storyStage").textContent,shot,center:center.toArray(),follow,
@@ -3487,7 +3504,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         if (scene.controlledRole!=null) player=actors.get(scene.controlledRole||-1);
         else if (mapKey==="q05_n04" && stage()===10301 && actors.get(1).root.visible)
           player=actors.get(1); // Older saves predate controlledRole. Q05/1001 ends with 204(1).
-        if (scene.followSnow!=null) followSnow=scene.followSnow;
+        restorePet(scene);
         if (scene.flowerSkin) actors.get(5).changeSkin(scene.flowerSkin);
         maze?.restorePlayer();
         // A save made on the last stair has already crossed to this layer.

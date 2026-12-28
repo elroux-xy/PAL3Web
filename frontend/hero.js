@@ -2,7 +2,7 @@ import {requiredTexture} from "./network.js";
 import {assetURL} from "./resources.js";
 import {outfit} from "./hd-models.js";
 import * as THREE from "three";
-import {actorFactory} from "./story-actors.js";
+import {actorFactory,huayingFlight} from "./story-actors.js";
 import {createClip} from "./motion.js";
 import {placeOnFloor,travel} from "./navigation.js";
 import {followDistance,zoomDistance} from "./field-input.js";
@@ -93,7 +93,7 @@ export async function loadHero(api,role="101") {
   function follow(camera) {
     // Keep the exact user orbit. Foreground walls are handled in the same
     // field shader as the story camera, including while riding a platform.
-    anchor.copy(root.position);anchor.y+=48;
+    anchor.copy(root.userData.flowerFocus??root.position);anchor.y+=48;
     back.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation));
     camera.position.copy(anchor).addScaledVector(back,distance);
     camera.lookAt(anchor);
@@ -150,7 +150,26 @@ export async function loadHero(api,role="101") {
       });
     } finally {special.root.visible=false;body.visible=true;}
   }
-  return {root,shade,spawn,follow,update,perform,
+  let companion;
+  if (role==="104") {
+    const ids={};
+    for (const code of ["c01","c02","c03"]) {
+      const item=items.find(i=>i.path.toLowerCase()==="role/109/"+code+".mv3");
+      if (!item) throw Error("找不到花楹的 "+code+" 动作");
+      ids[code]=item.id;
+    }
+    const make=await actorFactory(api,{pack,skins:{},actions:{109:ids},shade});
+    const pet=make("109"),fly=huayingFlight(pet);
+    pet.root.name="HuaYing";
+    pet.root.visible=false;
+    root.add(pet.root);
+    const height=(clips[0].max[1]-clips[0].min[1])/63.5;
+    companion=(maze,dt)=>{
+      fly(root,body.rotation.y,height,dt,maze && !(special?.root.visible && special.action==="c07"));
+      if (pet.root.visible) pet.sample(dt);
+    };
+  }
+  return {root,shade,spawn,follow,update,perform,companion,
     stepPose(walking,dt){pose(walking?1:0,dt);},
     setHD(value){
       hd=value;

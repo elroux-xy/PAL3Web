@@ -268,7 +268,7 @@ function readScene(file,locale,layout,npcStart,info,party) {
   require(fov>0 && fov<180 && length>0 && length<1e6,"镜头数据异常");
   const shot={yaw:locale.float(0x88)/radians,pitch:locale.float(0x8c)/radians,length};
   const song=locale.byte(0x178)?(locale.byte(0x17a)?locale.name(0x17a,16).toUpperCase():"NONE"):info.song;
-  return {city:info.city.toLowerCase(),code:info.code.toLowerCase(),level,controlledRole:leader,cast,
+  return {city:info.city.toLowerCase(),code:info.code.toLowerCase(),level,controlledRole:leader,petMode,cast,
     npcs:saved,arcHeld:held,snow:!!locale.byte(0x18d),shot,center:locale.point(0x94),follow:true,elapsed:0,song,locals:new Map(),
     toggles:new Map(),triggers:{},stage:info.title+" · "+info.label};
 }

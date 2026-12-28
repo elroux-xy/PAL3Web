@@ -335,8 +335,9 @@ export async function explore(api,getTheater,music) {
     if (view.clientWidth) start();
   });
   function follow() {hero.follow(camera);}
-  function draw() {
+  function draw(dt=0) {
     if (!world || !view.clientWidth) return;
+    if (mode==="hero") hero?.companion?.(world.info.maze,dt);
     const x=camera.position.x,shake=maze?.shake;
     try {
       // SCE 118 is a render offset. It must survive follow() but never drift.
@@ -366,7 +367,7 @@ export async function explore(api,getTheater,music) {
     const caption=label+"　"+coords;
     if ($("worldCoords").textContent!==caption) $("worldCoords").textContent=caption;
   }
-  waterSelector($("worldWater"),draw);
+  waterSelector($("worldWater"),()=>draw());
   function resize() {
     const w=view.clientWidth,h=view.clientHeight;
     if (!w || !h) {stop();adjacent.cancel();world?.waterFX.release();return;}
@@ -570,7 +571,7 @@ export async function explore(api,getTheater,music) {
       const step=dt*Number($("flySpeed").value)*(mode==="walk" ? 146 : 350)*(shift ? 3 : 1);
       move(forward*step,right*step,up*step);
     } else if (!ambient) {last=0;return;}
-    draw();
+    draw(dt);
     start();
   }
   function press(code) {

@@ -221,6 +221,36 @@ export async function actorFactory(api,data,equipped) {
   return actor;
 }
 
+// PAL3 HuaYingController follows Xuejian's shoulder. GameBox reverses X
+// and has 20 units per Unity unit. The explorer parents the pet to its
+// cached hero, so retain its flight position in world space in either case.
+export function huayingFlight(pet) {
+  const perch=new THREE.Vector3(),p=new THREE.Vector3();
+  return (root,yaw,height,dt,active)=>{
+    const bird=pet.root,wasVisible=bird.visible;
+    bird.visible=active && !root.userData.flowerFocus;
+    if (!bird.visible) return;
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    perch.set(-16*c-20*s,height-16,16*s-20*c).add(root.position);
+    const d=p.distanceTo(perch);
+    if (!dt || !wasVisible || d>300) {
+      p.copy(perch);
+      bird.rotation.y=yaw;
+    } else {
+      if (d>0) p.lerp(perch,Math.min(1,dt*(d>160?220:150)/d));
+      if (d>=40) bird.rotation.y=Math.atan2(perch.x-p.x,perch.z-p.z);
+      else {
+        const turn=yaw-bird.rotation.y;
+        bird.rotation.y+=THREE.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-10*dt,10*dt);
+      }
+    }
+    bird.position.copy(p);
+    if (bird.parent===root) bird.position.sub(root.position);
+    const gait=!dt || d<=1 || !wasVisible || d>300 ? "c01" : d>140 ? "c03" : "c02";
+    if (pet.action!==gait && ["c01","c02","c03"].includes(pet.action)) pet.play(gait);
+  };
+}
+
 export async function cast(api,data,equipped) {
   const actor=await actorFactory(api,data,equipped);
   const team=new Map(Array.from(storyModels,([id,model])=>[id,actor(model)]));
