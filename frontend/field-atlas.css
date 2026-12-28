@@ -1,0 +1,66 @@
+.fieldAtlas {
+  position:absolute;inset:0;z-index:12;isolation:isolate;
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  padding:8px;color:#deeee4;user-select:none;-webkit-user-select:none;
+  background:radial-gradient(ellipse at 50% 42%,#143d41ed,#061e26fa);
+  font:14px/1.4 "Microsoft YaHei",sans-serif;container-type:size;
+}
+.expanded .fieldAtlas {
+  padding:calc(6px + var(--hud-top)) calc(8px + var(--safe-right))
+    calc(6px + var(--hud-bottom)) calc(8px + var(--safe-left));
+}
+.atlasView {position:relative;min-height:0;overflow:hidden;border-block:1px solid #a2daca50;
+  background-image:linear-gradient(#88d3cd0a 1px,transparent 1px),linear-gradient(90deg,#88d3cd0a 1px,transparent 1px);
+  background-size:32px 32px;background-position:center}
+.fieldAtlas .atlasView canvas {display:block;width:100%;height:calc(100% - 23px);touch-action:none;outline:none}
+:is(#story,#world) .atlasView canvas {cursor:grab}
+:is(#story,#world) .atlasView canvas:active {cursor:grabbing}
+.atlasHeader,.atlasTools {display:flex;align-items:center;gap:8px;min-width:0}
+.atlasHeader {padding:0 4px 6px}
+.atlasTools {padding:6px 4px 0}
+.atlasNorth {display:flex;align-items:center;gap:5px;font:600 14px var(--serif);color:#eacd8e}
+.atlasNorth:before {content:"";width:14px;height:20px;background:currentColor;clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%)}
+.atlasHeader strong {font:600 19px var(--serif);letter-spacing:1px;margin-right:auto;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fieldAtlas :is(button,select) {background:#133e42;color:#ebfcf2;border:1px solid #92b9ad73;
+  height:40px;min-width:42px;padding:0 12px;border-radius:9px;font-size:14px;flex:none;touch-action:manipulation}
+.fieldAtlas button:hover,.fieldAtlas button:active {background:#1d5957;border-color:#e2ce91}
+.fieldAtlas .atlasTools select {flex:1;max-width:300px;margin-right:auto;min-width:0;text-overflow:ellipsis}
+.fieldAtlas .atlasHeader select {width:auto}
+.fieldAtlas [data-action="close"] {color:#ffe6ac;border-color:#d4b97e99}
+.fieldAtlas [aria-label="缩小"],.fieldAtlas [aria-label="放大"] {font-size:20px;padding:0}
+.atlasView output,.atlasLegend {position:absolute;left:50%;transform:translateX(-50%);pointer-events:none;
+  background:#061e26e8;border-radius:8px;white-space:nowrap}
+.atlasView output {top:5px;padding:5px 12px;color:#ffe4a6;max-width:100%;white-space:normal}
+.atlasLegend {bottom:1px;display:flex;gap:16px;padding:3px 12px;font-size:12px}
+.atlasLegend span:before {content:"●";color:var(--dot);margin-right:4px}
+.atlasLegend span:first-child:before {content:"▲";color:#ffdc6d}
+.atlasLegend span:nth-child(2) {--dot:#73edbe}
+.atlasLegend span:nth-child(3):before {content:"◎";color:#7cceff}
+.atlasLegend span:nth-child(4):before {content:"◆";color:#ffb575}
+.atlasLegend span:last-child {--dot:#a1adb0}
+:is(#storyAtlas,#worldAtlas)[aria-expanded=true] {background:var(--jade);color:white}
+@media(pointer:coarse) {
+  .fieldAtlas select {font-size:16px}
+  .fieldAtlas :is(button,select) {min-height:44px}
+  .fieldAtlas button {min-width:44px}
+  :is(#storyAtlas,#worldAtlas,#storyLeader,#worldLeader) {min-height:36px;min-width:44px;touch-action:manipulation}
+}
+@container (max-width:540px) or (max-height:315px) {
+  .atlasHeader,.atlasTools {gap:4px;padding-inline:0}
+  .atlasHeader strong {font-size:15px}
+  .fieldAtlas :is(button,select) {padding-inline:7px}
+  .atlasLegend {gap:8px;padding-inline:4px;font-size:11px}
+}
+
+/* On short phones, keep the playfield usable even with the toolbars open. */
+@media (max-width:950px),(max-height:540px) {
+  :is(#world,#story):not(.expanded) :is(.worldBar,.storyBar) {
+    flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;
+    padding-block:5px;gap:6px
+  }
+  :is(#world,#story):not(.expanded) :is(.worldBar,.storyBar)>* {flex:none;width:auto;max-width:150px}
+  :is(#world,#story):not(.expanded) :is(#storyStage,#chapter) {display:none}
+  :is(#worldAtlas,#worldLeader,#storyAtlas,#storyLeader) {order:-1}
+  #world:not(.expanded) #journey {max-height:108px;overflow-y:auto}
+}

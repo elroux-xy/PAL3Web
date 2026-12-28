@@ -123,10 +123,10 @@ export function gameMenu(data,dialog,story) {
   }
   dialog.oncancel=e=>{e.preventDefault();if (!dialog.classList.contains("resuming")) back();};
   dialog.onkeydown=e=>{
-    if (alertBox?.classList.contains("gArchive") && !["KeyM","Escape"].includes(e.code)) {
+    if (alertBox?.classList.contains("gArchive") && e.code!=="Escape") {
       e.stopPropagation();return;
     }
-    if (e.code==="KeyM" || e.code==="Escape") {
+    if (e.code==="Escape") {
       e.preventDefault();
       e.stopPropagation();
       if (!e.repeat) back();

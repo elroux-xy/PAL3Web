@@ -218,6 +218,10 @@ def navigation(raw, journey=False, bee=None, *, npc_mesh=False, poses=(), surfac
                 layers[-1]["beeHeight"] = altitude
         if journey:
             layers[-1]["portals"] = [rect for rect in portals if any(rect)] if raw[4]==2 else []
+        elif raw[4]==2 and any(any(rect) for rect in portals):
+            # Preserve the explorer's movement rules. Atlas-only stair
+            # markers must not change the collision radius in towns.
+            layers[-1]["mapPortals"] = [rect for rect in portals if any(rect)]
         if journey or surface:
             layers[-1]["floor"] = b64encode(bytes(tiles[5::8])).decode("ascii")
         if journey:

@@ -143,7 +143,7 @@ def manifest(root, game, packs, sounds):
                 result[f"pol/{i}"] = tag(result[f"pol/{i}"], "roof-diffuse-1")
             if name in {"q01", "q05", "q07"}:
                 version = tag(version, "conditional-music-exits-1")
-            result[f"scene/{i}"] = tag(version, DATA, i, name, source, base)
+            result[f"scene/{i}"] = tag(version, "atlas-gates-1", DATA, i, name, source, base)
     for key, path in sounds.items():
         result[f"story/sound/{Path(key).stem}"] = fingerprint(path)
     return result

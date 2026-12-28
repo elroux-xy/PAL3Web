@@ -305,4 +305,21 @@ def exits(raw, start, count, blocks, info):
             continue
         result.append(dict(id=raw[offset], door=kind==14, level=raw[offset+74], rect=rect,
                            script=script, target=choices[0]))
+    # PAL3 shows the destination name with SCE 68 after loading the room.
+    # Follow the actual transfer subroutine (e.g. the pawnshop doors) and
+    # avoid picking up time captions or names from a cutscene's return leg.
+    for gate in result:
+        dest = gate["target"]
+        code = blocks[dest["via"]][1]
+        for i, (_, op, args) in enumerate(code):
+            if op != 63 or tuple(s.upper() for s in args) != (dest["city"], dest["code"]):
+                continue
+            for _, cmd, params in code[i+1:i+18]:
+                if cmd == 63:
+                    break
+                if cmd == 68:
+                    gate["label"] = params[0].strip()
+                    break
+            if gate.get("label"):
+                break
     return result

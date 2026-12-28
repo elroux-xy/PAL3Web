@@ -1,3 +1,4 @@
+import {fieldAtlas,mapPoints} from "./field-atlas.js";
 import {refreshReads} from "./network.js";
 import {showNotice} from "./app-notice.js";
 import {updateGuard} from "./updates.js";
@@ -260,7 +261,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   const wheel=helm($("helm"),steering),showHull=hullMeter(canvas);
   const free=()=>!voyage && started && !hidden && !paused && !busy && !fighting && allowInput && controlled && !dialog.open;
   const controls=fieldInput(canvas,$("storyMovement"),{
-    enabled:free,
+    enabled:()=>free() && !atlas.open,
     turn(yaw,pitch) {
       if (controls.pointing() && world.info.indoor) return;
       follow=true;
@@ -440,6 +441,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     });
   }
   async function load(city,name,restoring=false) {
+    atlas.close(false);
     firstBattle.cancel();preparedWorld=null;
     const token=++serial;
     refreshReads();
@@ -1571,52 +1573,53 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       q04:{431:"进入御剑堂大殿",436:"离开御剑堂大殿",1407:"回复台 · 回满全队精、神",2013:"前往蓬莱秘道"}};
     return aliases[cityId]?.[t.script]||vm.programs[t.script]?.title||"查看";
   }
-  function allowed(t) {
+  function allowed(t) {return allowedOn(t,level());}
+  function allowedOn(t,floor) {
     if (!t.active) return false;
     // During the dream the player must stay in the palace or Shushan.
     if (stage()===110800 && (cityId==="m24" || cityId==="q08"))
-      return t.level===level() && t.script===(cityId==="m24"?1008:1022);
-    if (mapKey==="q13_q13" && t.script===1001) return stage()===120100 && t.level===level();
+      return t.level===floor && t.script===(cityId==="m24"?1008:1022);
+    if (mapKey==="q13_q13" && t.script===1001) return stage()===120100 && t.level===floor;
     // Only the western arrival area and the earlier dream are playable.
     // 1002 ends with an unconditional prop toggle outside the story gate.
-    if (mapKey==="m24_4" && t.script===1002) return t.level===level() && zoneReady(vm.programs[t.script],state,true);
-    if (mapKey==="q08_q08p" && t.script===2059) return t.level===level() && zoneReady(vm.programs[t.script],state);
+    if (mapKey==="m24_4" && t.script===1002) return t.level===floor && zoneReady(vm.programs[t.script],state,true);
+    if (mapKey==="q08_q08p" && t.script===2059) return t.level===floor && zoneReady(vm.programs[t.script],state);
     // The other arm of 1013 calls the Xuejian scene unconditionally.
     // The stage check applies to both versions of the confrontation.
-    if (mapKey==="q08_q08p" && t.script===1013) return stage()===150200 && t.level===level();
-    if (mapKey==="m25_1" && t.script===1001) return stage()===150900 && t.level===level();
+    if (mapKey==="q08_q08p" && t.script===1013) return stage()===150200 && t.level===floor;
+    if (mapKey==="m25_1" && t.script===1001) return stage()===150900 && t.level===floor;
     if (cityId==="m25" && t.kind===15)
-      return direct(t) && maze?.routes.climbs.get(t)?.some(end=>end.level===level());
+      return direct(t) && maze?.routes.climbs.get(t)?.some(end=>end.level===floor);
     if (mapKey==="m24_1" && t.script===500) return !state.switches.has("m24_1:14");
     if (mapKey==="m24_6" && t.script===121 && stage()<150100) return false;
     if (mapKey==="m23_5" && t.script===2051 && stage()<140500) return false;
-    if (mapKey==="q16_n08a" && t.script===1303) return t.level===level() && !state.globals.get(32806);
+    if (mapKey==="q16_n08a" && t.script===1303) return t.level===floor && !state.globals.get(32806);
     if (cityId==="m22" && t.script===107 && stage()<131001) return false;
     if (cityId==="m21" && t.script===2056 && stage()<121200) return false;
     if (mapKey==="m16_6" && t.script===1001)
-      return t.kind===0 && t.level===level() && zoneReady(vm.programs[t.script],state);
+      return t.kind===0 && t.level===floor && zoneReady(vm.programs[t.script],state);
     if (mapKey==="m15_2" && t.script===105 && !state.switches.has("m15_3:3")) return false;
-    if (cityId==="m15" && t.kind===39) return t.level===level() && !!t.times;
+    if (cityId==="m15" && t.kind===39) return t.level===floor && !!t.times;
     if (mapKey==="m11_2" && t.script===2030 && !state.switches.has("m11_2:13")) return false;
     if (["q08","q09","m15","q10","m17","q11","m19","q12","q13","q14","m20","m21","q15","m22","m23","m24","m25","q16"].includes(cityId) && t.kind===0 && t.script>=1000 && t.script<2000)
-      return t.level===level() && zoneReady(vm.programs[t.script],state);
+      return t.level===floor && zoneReady(vm.programs[t.script],state);
     if (cityId==="m10") {
-      if (t.kind===32) return t.level===level() && !!t.times;
+      if (t.kind===32) return t.level===floor && !!t.times;
       if ([1001,1002,1004,1005].includes(t.script))
-        return t.level===level() && zoneReady(vm.programs[t.script],state);
+        return t.level===floor && zoneReady(vm.programs[t.script],state);
       if (t.script===101 && stage()<41100 || t.script===103 && stage()<41300) return false;
-      if (t.kind===15) return direct(t) && maze?.routes.climbs.get(t)?.some(end=>end.level===level());
+      if (t.kind===15) return direct(t) && maze?.routes.climbs.get(t)?.some(end=>end.level===floor);
     }
     if (mapKey==="m09_3" && [1001,1002,1201].includes(t.script) || mapKey==="q07_q07a" && t.script===1001)
-      return t.level===level() && zoneReady(vm.programs[t.script],state);
+      return t.level===floor && zoneReady(vm.programs[t.script],state);
     if (mapKey==="m09_3" && t.script===2022 && stage()<40400) return false;
     if (cityId==="m08" && t.kind===15 && !t.script) {
       // The adjacent cliff's vines are also drawn in the distance. Their
       // SCN endpoints belong to the other map and must not pull us across it.
       if (code==="1a" && t.id===7 || code==="1b" && [4,5].includes(t.id)) return false;
-      return direct(t) && maze?.routes.climbs.get(t)?.some(end=>end.level===level());
+      return direct(t) && maze?.routes.climbs.get(t)?.some(end=>end.level===floor);
     }
-    if (t.level!==level()) return false;
+    if (t.level!==floor) return false;
     if (t.kind===24) return available(state,keyFor(t),t);
     if (t.kind===35 || t.kind===0 && t.times!=null) return !!t.times;
     if (t.times!=null) return direct(t);
@@ -2410,6 +2413,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     return {arena:battleArena(),allies,enemies};
   }
   async function runBattle(foes,orientation,script) {
+    atlas.close(false);
     const arena=battleArena();
     controls.cancel();
     world?.waterFX.release();
@@ -2679,6 +2683,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     }
   }
   async function trigger(id,execute=null) {
+    atlas.close(false);
     if (busy) return;
     if (cityId==="m06" && id===1602 || mapKey==="q01_x" && id===1005 && stage()===31100 ||
         mapKey==="m08_1b" && id===1002 || mapKey==="q06_q06" && [1001,1002].includes(id) ||
@@ -3176,6 +3181,26 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (t) return seek(t);
     if (controls.pointing()) walkGround(ray);
   };
+  const atlas=fieldAtlas(box,$("storyAtlas"),$("storyLeader"),{
+    canvas,world:()=>world,level,party:()=>state?.party??[],current:playerRole,
+    ready:()=>free() && !practice && !stealth.active && !rounds.active && !jumping && !feedback.loading &&
+      !waitLine && !waitMovie && !jobs.size && !items?.focus && $("fieldPanel").hidden &&
+      player.root.visible && player.action!=="z05" && !!layer,
+    actor:()=>({position:player.root.position,angle:player.root.rotation.y}),
+    points:n=>mapPoints(world,catalog,n,{objects:entries,climbs:maze?.routes.climbs,enabled:e=>{
+      const t=entries.find(t=>t.id===e.id);
+      return inRoom()?t?.active!==false:!!t && allowedOn(t,n);
+    }}),
+    cancel() {
+      controls.cancel();
+      if (goal) {goal=null;$("storyHint").textContent=fieldHelp();}
+    },
+    change(id) {
+      state.setLeader(id);
+      session.changeLeader(id);
+      hud.invalidate();canvas.focus({preventScroll:true});
+    }
+  });
   function requestJump() {
     const p=player.root.position;
     const q=maze?.lotusAt()?.params[1]?Object.assign(p.clone(),{jump:true,lotus:true}):
@@ -3185,7 +3210,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   window.addEventListener("keydown",e=>{
     if (fighting || rounds.active || !$("fieldPanel").hidden || $("story").hidden || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select,input")) return;
     if (e.target.id==="storySprint" && ["Space","Enter"].includes(e.code)) return;
-    if (e.code==="KeyM" || (e.code==="Escape" && !waitMovie)) {
+    if (e.code==="Escape" && !waitMovie) {
+      e.preventDefault(); // Do not let the browser dismiss the menu opened by this same key.
       if (!e.repeat) $("storyMenu").click();
       return;
     }
@@ -3210,7 +3236,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     wheel.update();
     // A background tab may have had no animation frames for minutes.
     if (!hidden) last=performance.now();
-    if (hidden) {scale.reset();adjacent.cancel();world?.waterFX.release();stealth.hide();}
+    if (hidden) {atlas.close(false);scale.reset();adjacent.cancel();world?.waterFX.release();stealth.hide();}
     if (suspended || $("story").hidden) {firstBattle.cancel();preparedWorld=null;}
     if (started) audio.loop=true;
     controls.cancel();hud.invalidate();
@@ -3235,7 +3261,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     const delta=Math.max(0,(now-last)/1000);
     const dt=Math.min(.1,delta);
     last=now;
-    controls.show(free() && !rounds.active && !feedback.loading && !items?.focus && !jumping &&
+    atlas.sync();
+    controls.show(!atlas.open && free() && !rounds.active && !feedback.loading && !items?.focus && !jumping &&
       !waitMovie && !waitLine && $("fieldPanel").hidden);
     if (suspended || hidden || paused || !world || fighting || rounds.active) return;
     if (waitMovie) return;
