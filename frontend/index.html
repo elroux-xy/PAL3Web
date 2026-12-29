@@ -165,6 +165,7 @@
       <div class="storyPlace"><strong id="chapter">永安当</strong><span id="storyStage"></span></div>
       <button id="storyMenu" title="打开游戏菜单（Esc）" disabled>菜单</button>
       <button id="storyAtlas" title="开关场景地图（M）" aria-keyshortcuts="M" disabled>地图</button>
+      <button id="storySprint" aria-pressed="false" title="切换到奔跑" hidden>奔跑</button>
       <button id="storyLeader" title="切换领队（Tab）" aria-keyshortcuts="Tab" hidden>切换领队</button>
       <button id="storyForm" class="leaderForm" title="切换龙葵外观，不影响剧情" hidden>切至红葵</button>
       <div class="storyGroup" role="group" aria-label="存读档">
@@ -193,7 +194,6 @@
       </div>
       <canvas id="storyCanvas" tabindex="0" aria-label="永安当剧情"></canvas>
       <div id="storyPad" class="movePad" aria-label="移动" hidden></div>
-      <button id="storySprint" aria-pressed="false" title="切换到奔跑" hidden>奔跑</button>
       <canvas id="jumpHint" width="44" height="32" aria-label="可跳跃" hidden></canvas>
       <button id="partyHead" hidden aria-label="打开队伍菜单"><canvas width="71" height="90"></canvas></button>
       <div id="fieldMap" hidden>
@@ -241,14 +241,17 @@
         </div>
       </div>
       <div id="fieldPanel" role="dialog" hidden></div>
+      <span id="storyStatus" role="status">正在准备开场剧情…</span>
+    </div>
+    <div class="storyHelp">
+      <span id="storyHint">原版剧情 · 从本机游戏读取</span>
       <div id="storyActions" hidden>
         <select id="fieldTarget" aria-label="当地目的地" hidden></select>
         <button id="fieldGo" hidden>寻路</button>
         <button id="investigate"></button><button id="goDoor">走到门口</button>
       </div>
-      <span id="storyStatus" role="status">正在准备开场剧情…</span>
+      <span id="storyProgress"></span>
     </div>
-    <div class="storyHelp"><span id="storyHint">原版剧情 · 从本机游戏读取</span><span id="storyProgress"></span></div>
   </section>
   <section id="world" hidden>
     <div class="worldBar">

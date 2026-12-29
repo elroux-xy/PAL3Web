@@ -8,15 +8,14 @@ body:has(#gameDialog:modal){overflow:hidden}
 #gameDialog{margin:auto;padding:0;border:none;overflow:hidden;background:none;color:#374736;font:20px/1.5 var(--serif);width:100%;height:100%;max-width:none;max-height:none;outline:none}
 #gameDialog[open]{display:grid;place-items:center}
 #gameDialog[open]:not(:modal){position:absolute;inset:0;z-index:16}
-#story:has(>#gameDialog[open]:not(:modal))>:not(#gameDialog){visibility:hidden}
+#story:has(>#gameDialog[open]:not(:modal))>:is(.storyBar,#theater,.storyHelp,.barDock){visibility:hidden}
 @media(max-height:600px){
-  #story:not(.expanded):has(>#gameDialog[open]:not(:modal)){min-height:0;height:max(240px,calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom)))}
+  #story:not(.expanded,.fighting){min-height:0;height:max(240px,calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom)))}
 }
 :where(#gameDialog,#fieldPanel) button,#storyMenu,#storySave,#storyLoad,#partyHead{touch-action:manipulation}
 #gameDialog::backdrop{background:#071a1cd9;backdrop-filter:blur(6px)}
-#gameDialog.gTitle{container-type:size;grid-template:100% / 100%;background:radial-gradient(ellipse,#718984,#152f32 65%,#091b20);--foot:0px}
-#gameDialog.gTitle:has(.gTip):not(.barsFolded *){--foot:54px}
-.gLandscape{width:min(100cqw,calc((100cqh - var(--foot))*4/3));aspect-ratio:4/3;position:relative;overflow:hidden;background:radial-gradient(#fafada,#9baea0);box-shadow:0 18px 80px #05131488;margin-bottom:var(--foot)}
+#gameDialog.gTitle{container-type:size;grid-template:100% / 100%;background:radial-gradient(ellipse,#718984,#152f32 65%,#091b20)}
+.gLandscape{width:min(100cqw,calc(100cqh * 4/3));aspect-ratio:4/3;position:relative;overflow:hidden;background:radial-gradient(#fafada,#9baea0);box-shadow:0 18px 80px #05131488}
 .gArt{display:block;pointer-events:none;background-repeat:no-repeat}
 .gLandscape>.gArt,.gNative,.gNative .gArt,.gToolbar>.gArt{position:absolute}
 .gNative{display:block;transition:none}
@@ -29,18 +28,23 @@ body:has(#gameDialog:modal){overflow:hidden}
 .gCloud{animation:clouds linear infinite alternate}
 @keyframes clouds{to{translate:72% 0}}
 @media(prefers-reduced-motion:reduce){.gCloud{animation:none}}
-.gTip{position:absolute;bottom:4px;display:flex;align-items:center;justify-content:space-between;width:min(96%,115cqh);gap:8px;color:#fff3c8;font-size:clamp(14px,2vh,19px);letter-spacing:1px;overflow-x:auto}
-.gTip button{flex:none;white-space:nowrap;background:#205856}
-.gTip span{flex:1;white-space:nowrap}
-.gShortcuts{position:absolute;z-index:4;top:54px;right:10px;max-height:calc(100% - 66px);overflow:auto;overscroll-behavior:contain;display:grid;gap:3px;width:min(240px,90%);padding:6px;color:#fff3c8;background:#092e33f5;border:1px solid #ffefc069;box-shadow:0 5px 20px #00181966;border-radius:14px;font:15px/1.5 sans-serif}
-.gShortcuts button{padding:7px 12px;min-height:38px;border-radius:9px;justify-content:start}
-.gShortcuts button:is(:hover,:focus-visible){color:#fff;background:#23635e}
-.gShortcuts small{padding:0 12px 6px;color:#bfdfda}
+.gPartyOptions{position:absolute;z-index:4;top:54px;right:10px;max-height:calc(100% - 66px);overflow:auto;overscroll-behavior:contain;display:grid;gap:3px;width:min(310px,94%);padding:6px;color:#fff3c8;background:#092e33f5;border:1px solid #ffefc069;box-shadow:0 5px 20px #00181966;border-radius:14px;font:15px/1.5 sans-serif}
+.gPartyOptions button{padding:7px 12px;min-height:38px;border-radius:9px;justify-content:start}
+.gPartyOptions button:is(:hover,:focus-visible){color:#fff;background:#23635e}
+.gPartyOptions>span{padding:4px 10px;color:#dcecdc}
+.gPartyOptions .gSlotNav{flex-direction:column;font-size:14px}
+.gPartyOptions .gSlotSteps>*{flex:1;min-width:0;justify-content:center;padding-inline:4px}
+.gPartyOptions .gSlotSteps select{min-width:6em}
+.gResume{position:absolute;top:3px;left:72px;z-index:2;color:#fff1c2;font-size:20px}
+.gResume>div{position:absolute;top:100%;left:0;display:grid;width:290px;padding:12px;gap:10px;background:#082f36;border:1px solid #669b90;border-radius:9px}
+.gResume button,.gResume summary{background:#144847;color:#d6fff5;border:1px solid #669b90;border-radius:6px;padding:6px 12px}
+.gResume button:hover,.gResume summary:hover{background:#265d59;color:#ffe4a3}
+.gResume small{color:#cde9e7;line-height:1.45}
 #gameDialog{border-radius:0}
 .gCard{width:min(440px,90vw);background:#f6ebce;border:4px double #7c6034;text-align:center;padding:28px;font-size:18px;white-space:pre-line}
 .gCard h2{color:#714021;letter-spacing:.12em;font:700 1.5em var(--serif)}
-.gCard button,.gTip button,.gControls button{padding:.3em .65em;border-radius:4px}
-.gCard button:hover,.gCard .on,.gTip button:hover,.gControls button:hover{color:#fff2c6;background:#205856}
+.gCard button,.gControls button{padding:.3em .65em;border-radius:4px}
+.gCard button:hover,.gCard .on,.gControls button:hover{color:#fff2c6;background:#205856}
 #gameDialog.gMemories{background:#000}
 .gMemories .gSlotList{position:absolute;left:69px;top:22px}
 .gMemories .gSaveRow:not([aria-pressed=true]) .gIndex{color:#fff2bd;text-shadow:0 1px 2px #000}
@@ -195,7 +199,6 @@ button.gRow:hover,.gRow.current{background:linear-gradient(90deg,#fffbd1ae,#c6ff
 @media(max-width:760px){nav button{font-size:clamp(11px,3vw,13px)}nav{gap:3px}}
 @media(max-width:410px){nav{display:flex;flex-wrap:wrap;height:auto;justify-content:center;padding:7px 0;gap:4px 13px}nav button{min-height:26px;font-size:13px}}
 @media(max-width:650px){
-  .gTip{font-size:12px;letter-spacing:0}
   .gControls{width:100%}
   .gControls select{max-width:90px}
 }

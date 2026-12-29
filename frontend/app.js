@@ -288,6 +288,11 @@ async function openEditor() {
 }
 async function tab(name, item=null) {
   if ($("story").classList.contains("fighting")) return;
+  // The campaign owns its title and the running session, including open menus.
+  if (name==="game" && theater && $("gameTab").classList.contains("chosen") && !$("story").hidden) {
+    if ($("gameDialog").open) $("gameDialog").focus({preventScroll:true});
+    return;
+  }
   if (leaveEditor && !leaveEditor()) {
     history.replaceState(null,"","#editor");
     return;
@@ -332,7 +337,7 @@ async function tab(name, item=null) {
     const menu=await theater;
     if (location.hash==="#"+overlay) {
       if (overlay==="menu") menu?.test();
-      else if (menu) menu.title();
+      else if (menu) menu.enter();
       else return false;
     }
   }
