@@ -160,13 +160,13 @@ async def receive_models(request):
         raise HTTPException(415, "请选择模型整合包 ZIP")
     length = request.headers.get("content-length", "0")
     if not length.isdecimal() or len(length) > 10 or int(length) > model_bundle.LIMIT:
-        raise HTTPException(413, "模型包不能超过 128 MiB")
+        raise HTTPException(413, "模型包不能超过 256 MiB")
     with tempfile.TemporaryFile(dir=INSTALLED) as stream:
         size = 0
         async for chunk in request.stream():
             size += len(chunk)
             if size > model_bundle.LIMIT:
-                raise HTTPException(413, "模型包不能超过 128 MiB")
+                raise HTTPException(413, "模型包不能超过 256 MiB")
             if chunk:
                 await run_in_threadpool(stream.write, chunk)
         try:
@@ -205,8 +205,13 @@ async def change_models(request: Request):
                 pending = None
             if old:
                 await run_in_threadpool(shutil.rmtree, old, ignore_errors=True)
-            outfits = [r for r in model_bundle.OUTFITS if "hd-file/casual-characters/preview/"+r in state[5]]
-            return {"packages": state[4], "outfits": outfits}
+            # Report the merged selection before the browser refreshes its manifest.
+            styles = {}
+            for role, style in resource_packs.OUTFITS:
+                if resource_packs.outfit_route(role, style) in state[5]:
+                    styles.setdefault(role, []).append(style)
+            return {"packages": state[4], "styles": styles,
+                    "outfits": [r for r in styles if "casual" in styles[r]]}
         except OSError as error:
             raise HTTPException(503, "无法写入资源包目录，请检查可用空间和目录权限") from error
         finally:

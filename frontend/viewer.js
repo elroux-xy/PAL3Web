@@ -1,6 +1,7 @@
 import {requiredTexture,refreshReads} from "./network.js";
 import {suspended,watchRenderer} from "./activity.js";
 import {assetURL,casualPreviewURL} from "./resources.js";
+import {outfitLabels as previewLabels,outfitStyles} from "./resource-profile.js";
 import {casualBodyIndex,loadCasual} from "./casual-outfit.js";
 import {iphone} from "./touch-pad.js";
 import {renderScale} from "./render-scale.js";
@@ -15,7 +16,7 @@ import {bladeTrail, attachSword, socketMotion, swordView} from "./sword.js";
 
 const $ = id => document.getElementById(id);
 const defaults={"101":"JT13","102":"WCA1","104":"WXF1","105":"WLF1","106":"WLF1","107":"WZC1"};
-const casualNames={"104":"xuejian","105":"longkui-blue","106":"longkui-red"};
+const casualNames={"104":"xuejian","105":"longkui-blue","106":"longkui-red","107":"zixuan"};
 const poses = {c01:"待机",c02:"行走",c03:"奔跑",c04:"起跳",c05:"攀爬",c052:"向下攀爬",
   c06:"推",c07:"技能",c08:"疲倦",c09:"坐",c10:"调查",c11:"睡觉",c12:"摇头",c13:"点头",c14:"摆手",c15:"后退",
   j01:"招牌",j02:"惊吓",j03:"下蹲",j04:"坐起",j05:"指点",j07:"行礼",j12:"服药",j13:"得意",
@@ -216,20 +217,21 @@ export async function createViewer(api,showTexture,control) {
     if(!preview) return;
     // Unsupported actions show the normal model without discarding the
     // outfit. Restore it on the next supported clip of this same form.
-    if(!model.previewURL) return offerJump(false);
-    models.value="casual";
-    const {mesh,actor}=preview;
+    const {mesh,actor,style}=preview;
+    if(!model.previews?.[style]) return offerJump(false);
+    models.value=style;
     if(!mesh) {
-      message.textContent="正在读取常服…";
+      message.textContent="正在读取"+previewLabels[style]+"…";
       return;
     }
     const {outfitClip,motion,teleport}=model;
-    if(mesh.material.transparent!==!!teleport) {
-      mesh.material.transparent=!!teleport;
+    const transparent=!!teleport || !!mesh.material.defines.OUTFIT_ALPHA;
+    if(mesh.material.transparent!==transparent) {
+      mesh.material.transparent=transparent;
       mesh.material.needsUpdate=true;
     }
     mesh.material.opacity=1;
-    model.casual={mesh,grip:actor.grip,sample:time=>actor.pose(outfitClip,motion,time)};
+    model.casual={mesh,style,grip:actor.grip,sample:time=>actor.pose(outfitClip,motion,time)};
     model.body[model.previewIndex].visible=false;
     model.group.add(mesh);
     if(preview.role==="106") offerJump(true);
@@ -247,9 +249,11 @@ export async function createViewer(api,showTexture,control) {
   // The viewer previews outfits independently. Never write to the party's
   // shared graphics preferences. Keep the original mesh until decoding ends.
   models.onchange=async()=>{
+    const switching=!!model?.casual;
     closePreview();
     message.textContent="";
-    if(models.value!=="casual"){
+    const style=models.value,url=model?.previews?.[style];
+    if(!url){
       if(selected===redJump) {
         quality.hidden=true;
         if(hdModels!==(models.value==="hd")) changeGraphics();
@@ -260,34 +264,41 @@ export async function createViewer(api,showTexture,control) {
       else changeGraphics();
       return;
     }
+    // Restore the base pose and texture panel while changing outfits.
+    if(switching) refreshQuality();
     const request=new AbortController();
-    preview={request,role:model.actor};
+    preview={request,role:model.actor,style};
     const {signal}=request;
-    message.textContent="正在读取常服…";
+    message.textContent="正在读取"+previewLabels[style]+"…";
     try {
-      const library=await loadCasual(model.actor,model.previewURL,signal);
+      const library=await loadCasual(model.actor,url,signal,style);
       if(signal.aborted) {library.dispose();return;}
       const actor=library.create();
       actor.material.wireframe=wire;
       const mesh=new THREE.Mesh(actor.geometry,actor.material);
       mesh.frustumCulled=false;
       Object.assign(preview,{mesh,actor,library});
-      if(!quality.hidden && model.previewURL) {
+      if(!quality.hidden && model.previews?.[style]) {
+        const fitted=Math.abs(controls.getDistance()-fitDistance(camera.aspect))<1e-5;
         attachPreview();
+        if(fitted && seatedZixuan()) {
+          camera.position.sub(controls.target).setLength(fitDistance(camera.aspect)).add(controls.target);
+          controls.update();
+        }
         refreshQuality();
       }
     } catch(error) {
       if(signal.aborted) return;
       closePreview();
-      if(quality.hidden || !model.previewURL) return;
+      if(quality.hidden || !model.previews?.[style]) return;
       models.value=hdModels?"hd":"original";
       refreshQuality();
-      message.textContent="常服读取失败，已保留原模型";
+      message.textContent=previewLabels[style]+"读取失败，已保留原模型";
       console.warn(message.textContent,error);
     }
   };
   window.addEventListener("pal3-graphics",()=>{
-    if(preview && model?.previewURL) models.value="casual";
+    if(preview && model?.previews?.[preview.style]) models.value=preview.style;
   });
   listActors();
   const message = $("modelMessage");
@@ -403,17 +414,21 @@ export async function createViewer(api,showTexture,control) {
     setPlaying(false);
     display(Number(seek.value));
   };
+  // The folded legs lift the seated costume above the original clip bounds.
+  function seatedZixuan() {
+    return model.casual && model.actor==="107" && model.motion==="c09";
+  }
   function fitDistance(aspect) {
     const {size}=model;
     const slope=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
     if (!model.clip) return size.length()*.54/Math.sin(Math.atan(slope*Math.min(1,aspect)));
     const extent=Math.max(size.y,Math.hypot(size.x,size.z)/aspect);
-    return Math.max(1.6,extent*.61/slope);
+    return Math.max(1.6,extent*(seatedZixuan()?.72:.61)/slope);
   }
   function placeFloor() {
-    // Xuejian's fitted boots and the low Longkui poses rest at MV3 zero.
+    // Fitted footwear and the low Longkui poses rest at MV3 zero.
     // Raw bounds include below-floor toes during take-off or long sleeves.
-    const grounded=model.casual && (model.actor==="104" || ["c09","z17","z18"].includes(model.motion));
+    const grounded=model.casual && (["104","107"].includes(model.actor) || ["c09","z17","z18"].includes(model.motion));
     grid.position.y=(grounded?model.group.position.y:-model.size.y/2)-.002;
     shadow.position.y=grid.position.y+.001;
   }
@@ -573,8 +588,10 @@ export async function createViewer(api,showTexture,control) {
     }
     $("maps").replaceChildren();
     data.materials.forEach((mat,i)=>{
-      if(model.casual && i===data.groups[model.previewIndex].material)
-        mat={...mat,path:casualNames[model.actor]+"-casual.glb / 常服"};
+      if(model.casual && i===data.groups[model.previewIndex].material) {
+        const {style}=model.casual;
+        mat={...mat,path:casualNames[model.actor]+"-"+style+".glb / "+previewLabels[style]};
+      }
       const map=maps[i],btn=document.createElement("button");
       if (map) {
         const canvas=textures.get(i);
@@ -610,7 +627,7 @@ export async function createViewer(api,showTexture,control) {
     const token = ++serial;
     // Keep the selected outfit and any pending download across actions.
     if(preview && (pol || folder(item).toUpperCase()!=="ROLE/"+preview.role)) closePreview();
-    models.querySelector('option[value="casual"]')?.remove();
+    for(const style of Object.keys(previewLabels)) models.querySelector('option[value="'+style+'"]')?.remove();
     models.value=hdModels?"hd":"original";
     refreshReads();
     quality.hidden=true;
@@ -697,8 +714,14 @@ export async function createViewer(api,showTexture,control) {
         // of the replacement body (not necessarily group 0 in Z5022–24).
         pending.previewIndex=casualBodyIndex(pending.actor,pending.clip,pending.motion,data.groups);
         if (details[pending.previewIndex]) {
-          pending.previewURL=casualPreviewURL(pending.actor);
+          pending.previews=Object.fromEntries(outfitStyles[pending.actor].map(style=>
+            [style,casualPreviewURL(pending.actor,style)]));
           pending.outfitClip=pending.clip;
+          // Both blue outfits support the same validated single-track clips.
+          if(pending.actor==="105") {
+            // The moving head uses the original UV seams and triangle order.
+            pending.outfitClip={...pending.clip,sourceGroup:data.groups[0]};
+          }
         }
         if (usesTeleport(item)) {
           prepareTeleport(pending);
@@ -707,7 +730,7 @@ export async function createViewer(api,showTexture,control) {
         pending.sockets=[];
         for (const [tag,hand] of [["tag_weapon1","右手"],["tag_weapon2","左手"]]) {
           if (!data.sockets[tag]) continue;
-          const grip=pending.actor==="104" ?
+          const grip=["104","107"].includes(pending.actor) ?
             (p,t)=>pending.casual?.grip(p,t,tag==="tag_weapon1"?0:1) : null;
           const socket=socketMotion(data.sockets[tag],grip);
           pending.sockets.push({hand,socket});
@@ -726,7 +749,8 @@ export async function createViewer(api,showTexture,control) {
       shadow.visible=false;
       render();
       model=pending;
-      if(model.previewURL) models.add(new Option("常服","casual"));
+      for(const [style,url] of Object.entries(model.previews??{}))
+        if(url) models.add(new Option(previewLabels[style],style));
       message.textContent="";
       attachPreview();
       wireframe(wire);

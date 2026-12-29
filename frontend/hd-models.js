@@ -109,7 +109,9 @@ export function outfit(mesh,clip,index,owner,filename,wardrobe,{idle}={}){
     }
     const next=enabled?surface:material;
     if(mesh.material!==next){
-      next.transparent=mesh.material.transparent;
+      // Carry a scripted fade across a quality switch, never the wrap's
+      // per-texel blending mode onto the original opaque body.
+      next.transparent=mesh.material.defines?.OUTFIT_ALPHA ? mesh.material.opacity<1 : mesh.material.transparent;
       next.opacity=mesh.material.opacity;
       next.wireframe=mesh.material.wireframe;
       mesh.material=next;

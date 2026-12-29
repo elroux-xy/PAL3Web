@@ -213,7 +213,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       model.attachments=info?tags.map(([tag,keys])=>{
         // Script masks use left/right order. The MV3 tags use right/left.
         const hand=tag==="tag_weapon1"?1:0;
-        const grip=model.casualIndex>=0 && a.model==="104" ?
+        const grip=model.casualIndex>=0 && (a.model==="104" || a.model==="107") ?
           (p,t)=>casual.grip(model.body[model.casualIndex],model.clip,p,t,1-hand) : null;
         return {mesh:attachSword(model,info,blade),motion:socketMotion(keys,grip),hand,info};
       }):[];
@@ -294,7 +294,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
           // scythe teleport or a scripted fade over to the next action.
           const opacity=pose.flashAlpha??alpha;
           mesh.material.opacity=opacity;
-          mesh.material.transparent=opacity<1 || pose.fixedTick!=null;
+          mesh.material.transparent=opacity<1 || pose.fixedTick!=null || !!mesh.material.defines.OUTFIT_ALPHA;
           return;
         }
         const p=detail?.position??mesh.geometry.attributes.position;

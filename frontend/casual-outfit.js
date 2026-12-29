@@ -1,12 +1,14 @@
 import * as T from "three";
 import {idleAsset} from "/party-assets.js";
 import {casualPreviewURL,expressionURL} from "/resources.js";
-import {casualEnabled,roleNames} from "/resource-profile.js";
+import {activeOutfit,outfitLabels,roleNames} from "/resource-profile.js";
 import * as xuejianMotion from "./casual-xuejian.js";
 import * as blueMotion from "./casual-motion.js";
+import * as swimMotion from "./swim-motion.js";
 import * as redMotion from "./casual-red.js";
+import * as zixuanMotion from "./casual-zixuan.js";
 import {studio} from "./hd-light.js";
-const motions={"104":xuejianMotion,"105":blueMotion,"106":redMotion};
+const motions={"104":xuejianMotion,"105":blueMotion,"106":redMotion,"107":zixuanMotion};
 // Companions, props and untextured helpers keep their own motion tracks.
 export function casualBodyIndex(role,clip,code,groups) {
   if(!motions[role]?.supportsCasual(clip,code)) return -1;
@@ -17,8 +19,8 @@ export function casualBodyIndex(role,clip,code,groups) {
 
 // The viewer owns a cancellable library. Field actors share one per form
 // for this page, including the two embedded maps and immutable idle keys.
-export async function loadCasual(role,url,signal) {
-  const motion=motions[role];
+export async function loadCasual(role,url,signal,style="casual") {
+  const motion=style==="swim"?swimMotion:motions[role];
   const asset=await idleAsset(role,signal,url);
   motion.checkCasualMesh(asset.geometry);
   const [atlas,surface]=await Promise.all([asset.embeddedMap(0),asset.embeddedMap(1)]);
@@ -51,27 +53,42 @@ export async function loadCasual(role,url,signal) {
   }
   function create(shade,field=false) {
     const geometry=asset.geometry.clone(),{material}=studio(role);
-    geometry.userData.outfit="casual";
+    geometry.userData.outfit=style;
     material.userData.party=role;
+    if(motion.sheer) {
+      // The wrap is last in the GLB so the opaque body writes depth first.
+      material.defines.OUTFIT_ALPHA=1;
+      material.transparent=true;
+      material.forceSinglePass=true;
+    }
     if(shade) material.color=material.uniforms.shade.value=shade;
     material.uniforms.surface.value=fabric;
     const {position,normal}=geometry.attributes;
+    // Reuse the two frequent field samplers, including their head subdivision
+    // stencils. Each writes into this actor's own geometry.
+    const gaits=field && style==="swim" ? new WeakMap() : null;
     let current,sample,from,lastTick;
-    function pose(clip,code,tick,blend=1) {
+    function pose(clip,code,tick,sourceGroup,blend=1) {
       // Respect the scene's distance budget and the script's held poses.
       if(current===clip && tick===lastTick && !from && blend===1) return;
       lastTick=tick;
       if(current!==clip) {
         if(current && blend<1) from=[position.array.slice(),normal.array.slice()];
         else from=null;
-        // Bind every new action from C01, even after a held or fallen pose.
-        asset.sample(0,geometry);
+        sample=gaits?.get(clip);
         if(code==="c01") {
           sample=t=>{
             asset.sample(t/clip.hz,geometry);
             motion.breathe?.(geometry,t/clip.timeline.at(-1));
           };
-        } else sample=motion.casualMotion(geometry,clip,code,field);
+        } else if(!sample) {
+          // Bind from C01 even after a held or fallen pose. The swim head
+          // needs the original triangles and UV seams alongside the track.
+          asset.sample(0,geometry);
+          const input=style==="swim" && sourceGroup ? {...clip,sourceGroup} : clip;
+          sample=motion.casualMotion(geometry,input,code,field);
+          if(code==="c02" || code==="c03") gaits?.set(clip,sample);
+        }
         material.uniforms.atlas.value=faceMap(code);
         current=clip;
       }
@@ -97,23 +114,25 @@ export async function loadCasual(role,url,signal) {
 // never touches a mesh: it may have changed action, form or scene by then.
 const libraries=new Map();
 export function fieldCasual(role,shade) {
-  if(!casualEnabled(role)) return null;
-  const url=casualPreviewURL(role);
+  const style=activeOutfit(role);
+  if(!style) return null;
+  const url=casualPreviewURL(role,style);
   if(!url) return null;
-  if(!libraries.has(role)) libraries.set(role,{});
-  const entry=libraries.get(role);
+  if(!libraries.has(url)) libraries.set(url,{});
+  const entry=libraries.get(url);
   let actor,activeClip;
-  function apply(mesh,clip,code,tick,blend) {
+  function apply(mesh,clip,code,tick,sourceGroup,blend) {
     if(!motions[role].supportsCasual(clip,code)) return false;
+    if(style==="swim" && code!=="c01" && !sourceGroup?.uv) return false;
     if(!entry.library) {
-      entry.loading??=loadCasual(role,url,AbortSignal.timeout?.(45000)).then(result=>{entry.library=result;})
-        .catch(error=>console.warn(roleNames[role]+"常服读取失败，本页沿用原高清模型",error));
+      entry.loading??=loadCasual(role,url,AbortSignal.timeout?.(45000),style).then(result=>{entry.library=result;})
+        .catch(error=>console.warn(roleNames[role]+outfitLabels[style]+"读取失败，本页沿用原高清模型",error));
       return false;
     }
     actor??=entry.library.create(shade,true);
     // A scripted fade temporarily owns a copy of the previous material.
     if(mesh.geometry!==actor.geometry && mesh.material.uniforms?.actorOpacity) return true;
-    actor.pose(clip,code,tick,blend);
+    actor.pose(clip,code,tick,sourceGroup,blend);
     activeClip=clip;
     if(mesh.geometry!==actor.geometry) {
       mesh.geometry=actor.geometry;
@@ -126,5 +145,5 @@ export function fieldCasual(role,shade) {
   function grip(mesh,clip,position,tick,hand) {
     if(activeClip===clip && mesh.geometry===actor.geometry) actor.grip(position,tick,hand);
   }
-  return {apply,grip,dispose(){actor?.dispose();}};
+  return {style,apply,grip,dispose(){actor?.dispose();}};
 }

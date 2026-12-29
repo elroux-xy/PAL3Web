@@ -75,6 +75,9 @@ export function studio(role){
         float eyeGloss=face ? 1.-smoothstep(.36,.48,rough) : 0.;
         rgb+=lit*pow(nh,112.)*(vec3(.09)*eyeGloss+metallic*.48*sqrt(color));
         gl_FragColor=vec4(rgb*shade,fade);
+        #ifdef OUTFIT_ALPHA
+          gl_FragColor.a*=albedo.a;
+        #endif
         #include <colorspace_fragment>
       }`
   });

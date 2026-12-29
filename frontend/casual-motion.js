@@ -45,7 +45,7 @@ export function checkCasualMesh(geometry) {
     throw Error("常服动作网格不匹配");
 }
 
-function landmarks(track,key) {
+export function landmarks(track,key) {
   // Original MV3 indices before UV splits. As in longkui-rig.js the
   // alternate exporter inserts a point at 93, before the mirrored limbs.
   const offset=key*track.stride+2;
@@ -62,7 +62,7 @@ function landmarks(track,key) {
   };
 }
 
-function headFrame(at) {
+export function headFrame(at) {
   const right=at(369).sub(at(292)).normalize();
   const up=at(264).sub(at(265)).cross(right).normalize();
   const forward=right.clone().cross(up);
@@ -343,6 +343,13 @@ function strideAngles(limb,at,back,red,run) {
   return [swing*.93-(red ? .12 : .015),bend,.12-.16*forward];
 }
 
+// Harmonic mean of neighboring slopes. Stop at an extremum.
+export function easeAngle(before,x,y,after,t) {
+  const d=y-x;
+  const tangent=r=>d*r>0?2*d*r/(d+r):0;
+  return x+d*t*t*(3-2*t)+t*(1-t)*((1-t)*tangent(x-before)-t*tangent(after-y));
+}
+
 // Short, evenly spaced loops, including the repeated contact at the end.
 // Use the next stride across the seam and ease through each reversal.
 export function strideArms(clip,code,parts,source,red) {
@@ -361,12 +368,7 @@ export function strideArms(clip,code,parts,source,red) {
     parts.forEach(({side,arm,leg},index)=>{
       const at=k=>keys[k][index];
       const before=at(a.key?a.key-1:last-1),after=at(b.key===last?1:b.key+1);
-      const [swing,bend,spread]=at(a.key).map((x,i)=>{
-        const y=at(b.key)[i],d=y-x;
-        // Harmonic mean of neighboring slopes. Stop at an extremum.
-        const tangent=r=>d*r>0?2*d*r/(d+r):0;
-        return x+d*t*t*(3-2*t)+t*(1-t)*((1-t)*tangent(x-before[i])-t*tangent(after[i]-y));
-      });
+      const [swing,bend,spread]=at(a.key).map((x,i)=>easeAngle(before[i],x,at(b.key)[i],after[i],t));
       const start=red?v(side*133,1076,10):v(side*130,1083,15);
       const elbow=red?v(side*170,923,5):v(side*171,919,7);
       const upper=turn(Z,side*spread).multiply(turn(X,-swing));
