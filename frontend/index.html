@@ -114,6 +114,7 @@
   <div class="stick" aria-label="虚拟摇杆"><span></span></div>
 </template>
 <main>
+  <audio id="gameMusic" preload="none" loop></audio>
   <section class="player">
     <canvas width="1200" height="680" id="art" aria-label="山水画，群峰之间的楼阁和飞鸟"></canvas>
     <div class="deck">
@@ -250,7 +251,13 @@
         <button id="fieldGo" hidden>寻路</button>
         <button id="investigate"></button><button id="goDoor">走到门口</button>
       </div>
-      <span id="storyProgress"></span>
+      <div class="storyDetails">
+        <div id="storyTools" hidden>
+          <button id="storyRecover" title="检查并脱困">脱困</button>
+          <button id="storyFavor">好感度</button>
+        </div>
+        <span id="storyProgress"></span>
+      </div>
     </div>
   </section>
   <section id="world" hidden>

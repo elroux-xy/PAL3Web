@@ -1,6 +1,7 @@
 import {jsonAsset,refreshReads,mediaRetry} from "./network.js";
 import {originalURL as assetURL} from "./resources.js";
 import "./viewport.js";
+import {pauseEffect} from "./activity.js";
 import {siteMenu} from "./site-menu.js";
 import {fullscreenButton,exitFullscreen} from "./fullscreen.js";
 const $ = id => document.getElementById(id);
@@ -86,7 +87,7 @@ function empty(container, message) {
   container.replaceChildren(p);
 }
 
-const audio = $("audio"), seek = $("seek"), volume = $("volume");
+const audio = $("audio"), gameMusic = $("gameMusic"), seek = $("seek"), volume = $("volume");
 function setting(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
   catch { return fallback; }
@@ -153,6 +154,7 @@ function resumeSceneMusic() {
 for (const event of ["pointerdown","keydown"])
   document.addEventListener(event,resumeSceneMusic,{capture:true});
 async function start() {
+  if ($("story").classList.contains("campaign")) return;
   $("problem").textContent = "";
   try { await audio.play();blockedSceneTrack=null; }
   catch (e) {
@@ -190,7 +192,7 @@ function step(delta, automatic=false) {
 $("play").onclick = toggle;
 $("prev").onclick = () => step(-1);
 $("next").onclick = () => step(1);
-audio.onended = () => step(1,true);
+audio.onended = () => {if (!$("story").classList.contains("campaign")) step(1,true);};
 audio.onplay = audio.onpause = () => {
   control("play",audio.paused ? "play" : "pause",audio.paused ? "播放" : "暂停");
   const active = $("list").querySelector(".active");
@@ -222,6 +224,8 @@ $("mute").onclick = () => {
   sound();
 };
 audio.volume = setting("pal3.volume", .5);
+gameMusic.volume = setting("pal3.gameVolume", .5);
+gameMusic.onvolumechange=()=>remember("pal3.gameVolume",gameMusic.volume);
 sound();
 $("mode").onclick = () => {
   mode = (mode+1)%modes.length;
@@ -242,8 +246,9 @@ $("favorites").onclick = () => {
 };
 $("search").oninput = () => renderSongs();
 
-let page=1, revision=0, timer, gallery=false, viewer, explorer, theater;
+let page=1, revision=0, timer, gallery=false, viewer, explorer, theater, theaterMenu;
 function playSceneSong(song) {
+  if ($("story").classList.contains("campaign")) return;
   blockedSceneTrack=null;
   const i=songs.findIndex(s=>s.name.toUpperCase()===song.toUpperCase()+".MP3");
   if (i<0) {audio.pause();return;}
@@ -251,6 +256,11 @@ function playSceneSong(song) {
   if (i!==current) choose(i,true);
   else if (audio.paused) start();
 }
+const trackList=api("tracks").then(data=>{
+  if (!data.length) throw Error("音乐包中未找到 MP3");
+  songs = data.map((t,index)=>({...t,index}));
+  choose(0,false);
+}).catch(e=>empty($("list"),e.message));
 let simulator;
 async function preloadApi(path,active) {
   if (path!=="game" && path!=="models" && path!=="combat" && path!=="tracks") return api(path,active);
@@ -265,12 +275,14 @@ function getSimulator(speculative=false) {
   });
 }
 function getTheater() {
-  theater??=import("./story.js").then(m=>m.createStory(api,playSceneSong,()=>songs.find(s=>s.name.toUpperCase()==="PI01.MP3")?.id,async (...args)=>{
+  theater??=Promise.all([import("./story.js"),trackList]).then(([m])=>m.createStory(api,playSceneSong,
+    (name="PI01")=>songs.find(s=>s.name.toUpperCase()===name.toUpperCase()+".MP3")?.id,async (...args)=>{
     // If an in-flight speculative bootstrap failed, retry the data load once.
     // Never replay an encounter that has already started.
     const ready=simulator?await simulator.catch(()=>getSimulator()):await getSimulator();
     return ready.encounter(...args);
   },target=>tab("hero",target),()=>getSimulator(true)))
+    .then(menu=>theaterMenu=menu)
     .catch(e=>{$("storyStatus").textContent=e.message;theater=null;});
   return theater;
 }
@@ -302,6 +314,28 @@ async function tab(name, item=null) {
   document.querySelector("main").classList.toggle("editing",name==="editor");
   exitFullscreen();
   const overlay=name==="game" || name==="menu" ? name : null;
+  const wasStory=!$("story").hidden;
+  const campaign=overlay==="game";
+  if (!campaign && $("gameTab").classList.contains("chosen")) theaterMenu?.suspend();
+  // Story testing normally borrows this canvas and VM. It cannot take them
+  // away from a parked game, even when its own scripts reset the scene.
+  const separateTest=name==="story" && theaterMenu?.inCampaign();
+  if (!separateTest) $("isolatedStory")?.remove();
+  else if (!$("isolatedStory")) {
+    pauseEffect(audio);
+    const frame=document.createElement("iframe");
+    frame.id="isolatedStory";
+    frame.title="剧情测试";
+    frame.allowFullscreen=true;
+    frame.src=location.pathname+"#story";
+    document.querySelector("main").append(frame);
+  }
+  $("story").classList.toggle("campaign",campaign);
+  document.querySelector("main > .player").hidden=campaign || !!separateTest;
+  if (campaign) {
+    blockedSceneTrack=null;
+    pauseEffect(audio);
+  }
   if (overlay) name="story";
   if (!overlay && $("gameDialog").open) $("gameDialog").close();
   const battle=name==="battle";
@@ -315,9 +349,12 @@ async function tab(name, item=null) {
   $("packs").hidden = name!=="pack";
   $("stage").hidden = $("inspector").hidden = name!=="model";
   $("world").hidden=name!=="scene";
-  $("story").hidden=name!=="story";
+  $("story").hidden=name!=="story" || !!separateTest;
   document.querySelector("main").classList.toggle("viewing",name==="model" || name==="scene" || name==="story");
   history.replaceState(null,"",name==="music" ? location.pathname : overlay ? "#"+overlay : battle ? "#battle" : pol ? "#pol" : bridge ? "#bridge" : hero ? "#hero" : "#"+name);
+  // Both test menus share the game section, so its hidden attribute alone
+  // cannot signal every pause. Hand over audio before starting the next page.
+  if (wasStory || !$("story").hidden) theaterMenu?.visibility();
   $("simulator").hidden=name!=="simulator";
   refreshReads();
   document.querySelector("main").classList.toggle("simulating",name==="simulator");
@@ -349,7 +386,7 @@ async function tab(name, item=null) {
       explorer ??= import("./scene.js").then(m=>m.explore(api,getTheater,playSceneSong));
       const enter=await explorer;
       if (hero) enter(bridge,item);
-      else enter.music();
+      else if (!$("world").hidden) enter.music();
     } catch(e) {
       explorer=null;
       $("worldMessage").textContent="场景启动失败 · "+e.message;
@@ -367,6 +404,7 @@ async function tab(name, item=null) {
 }
 for (const name of tabs) $(name+"Tab").onclick = () => tab(name);
 siteMenu($);
+if (window.frameElement?.id==="isolatedStory") $("siteHeader").hidden=true;
 $("actorsMode").onclick=()=>tab("model");
 $("polMode").onclick=()=>tab("pol");
 function route() {
@@ -460,8 +498,3 @@ api("packs").then(packs=>{
   if (!packs.length) empty($("files"),"请检查游戏目录后重启服务");
   else if (!$("packs").hidden) loadFiles(1);
 }).catch(e=>{ $("status").textContent = "资源连接失败"; empty($("files"),e.message); });
-api("tracks").then(data=>{
-  if (!data.length) throw Error("音乐包中未找到 MP3");
-  songs = data.map((t,index)=>({...t,index}));
-  choose(0,false);
-}).catch(e=>empty($("list"),e.message));

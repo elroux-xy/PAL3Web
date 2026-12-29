@@ -172,6 +172,7 @@ export async function explore(api,getTheater,music) {
   let seconds=0, wantHero=iphone || ["#hero","#bridge"].includes(location.hash);
   const roles=$("explorerRole"), cache=new Map();
   const sounds=storySounds($("audio"));
+  new MutationObserver(()=>sounds.pause($("world").hidden)).observe($("world"),{attributes:true,attributeFilter:["hidden"]});
   let state={switches:new Set(),cleared:new Set(),globals:new Map(),locals:new Map()};
   let maze;
   let journey,role="101",roleName="景天";

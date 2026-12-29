@@ -90,7 +90,7 @@ export function flyGame(host,game,state,play) {
   const confirm=button(controls,"挥拍",()=>swat());
   const leave=button(controls,"离开",()=>close());
   const buzz=gameAudio(assetURL("story/sound/wa039"));
-  const master=document.getElementById("audio");
+  const master=document.getElementById(location.hash==="#game"?"gameMusic":"audio");
   const volume=()=>{buzz.volume=effectsVolume;buzz.muted=master.muted;};
   master.addEventListener("volumechange",volume);
   volume();buzz.loop=true;

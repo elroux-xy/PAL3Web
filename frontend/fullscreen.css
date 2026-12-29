@@ -75,12 +75,8 @@ main > section.expanded.barsFolded {
 }
 .gMenuActions button {min-height:38px;border-radius:20px;padding-inline:14px}
 .gMenuActions .gameFull {padding:0}
-.gMenuActions button:is(:hover,:focus-visible,[aria-expanded=true]#partyOptionsToggle) {color:white;background:var(--jade)}
+.gMenuActions button:is(:hover,:focus-visible) {color:white;background:var(--jade)}
 .expanded .gMenuActions {top:calc(var(--safe-top) + 6px);right:calc(var(--safe-right) + 10px)}
-.expanded .gPartyOptions {
-  top:calc(var(--safe-top) + 54px);right:calc(var(--safe-right) + 10px);
-  max-height:calc(100% - var(--safe-top) - var(--safe-bottom) - 66px);
-}
 .expanded .worldHelp {
   flex:none;gap:16px;white-space:nowrap;overflow-x:auto;scrollbar-width:none;
 }

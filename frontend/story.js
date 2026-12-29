@@ -1,8 +1,7 @@
 import {fieldAtlas,mapPoints} from "./field-atlas.js";
-import {refreshReads} from "./network.js";
-import {showNotice} from "./app-notice.js";
+import {refreshReads,mediaRetry} from "./network.js";
 import {updateGuard} from "./updates.js";
-import {suspended,watchRenderer,gameTime} from "./activity.js";
+import {suspended,watchRenderer,pauseEffect,awaitGesture} from "./activity.js";
 import {fieldReach,staticLayer,npcReach} from "./field-reach.js";
 import {jumpZones,jumpSafe,jumpPose} from "./maze-jump.js";
 import {renderScale} from "./render-scale.js";
@@ -48,7 +47,7 @@ import {nightStealth,clothes,goalRect} from "./stealth.js";
 import {reactionTimer,dialoguePages} from "./timed-dialogue.js";
 import {spellEffects,fieldParticles} from "./combat-spells.js";
 import {GameState} from "./game-state.js";
-import {playTimer,writeSlot,SaveError,resumeRecord,validateStorySave} from "./saves.js";
+import {playTimer,writeSlot,SaveError,validateStorySave} from "./saves.js";
 import {gameMenu} from "./game-menu.js";
 import {ground,travel,TILE} from "./navigation.js";
 import {correctEdge,recoverPlayer,unavailable} from "./player-recovery.js";
@@ -72,7 +71,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   prepareEffects();
   const firstBattle=battlePreload(bootstrap);
   let preparedWorld;
-  const box=$("theater"),canvas=$("storyCanvas"),movie=$("movie"),audio=$("audio");
+  const box=$("theater"),canvas=$("storyCanvas"),movie=$("movie");
+  const gameMusic=$("gameMusic");
+  let campaign=false,audio=$("audio"),favorDialog;
+  const offPage=()=>$("story").hidden || location.hash!==(campaign?"#game":"#story");
   movieBackdrop(movie);
   const line=$("storyLine"),intro=$("storyIntro"),actions=$("storyActions"),status=$("storyStatus");
   const poem=$("poem");
@@ -92,7 +94,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   let state,song=null;
   const timer=playTimer(),reaction=reactionTimer(game,line);
   const toggles=new Map();
-  const updateTimer=()=>timer.run(started && !paused && !suspended && !$("story").hidden && location.hash!=="#menu");
+  const updateTimer=()=>timer.run(started && !paused && !suspended && !offPage());
   const initialTriggers=data.triggers;
   for (const [role,clips] of Object.entries(resources.actions))
     Object.assign(data.actions[role]??={},clips);
@@ -288,10 +290,38 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     inventoryNotice(id,count);
   };
   for (const [id,a] of actors) if (id!==5) contactShadow(a.root);
-  function serviceMusic(track) {
-    if (track==="NONE") {audio.pause();resumeAudio=false;}
-    else {music(track);audio.loop=true;playback();}
+  // A running campaign keeps its own media element and playhead across site navigation.
+  function usePlayer() {
+    campaign=location.hash==="#game";
+    audio=campaign?gameMusic:$("audio");
+    sounds.setMaster(audio);
+    visibility();
   }
+  function serviceMusic(track) {
+    const id=track && track!=="NONE"?themeId(track):null;
+    if (id==null) {
+      pauseEffect(audio);resumeAudio=false;
+      if (campaign && audio.hasAttribute("src")) {audio.removeAttribute("src");audio.load();}
+      return;
+    }
+    if (!campaign) {
+      music(track);audio.loop=true;playback();
+      return;
+    }
+    const url=assetURL("audio/"+id);
+    if (audio.getAttribute("src")!==url) {
+      pauseEffect(audio);
+      audio.src=url;
+    }
+    resumeAudio=true;
+    playback();
+  }
+  gameMusic.onerror=()=>{
+    if (!gameMusic.error || !campaign) return;
+    mediaRetry(gameMusic,()=>campaign && !!gameMusic.error,offset=>{
+      gameMusic.load();gameMusic.currentTime=offset;resumeAudio=true;playback();
+    });
+  };
   const ui=interactions(game,resources,sounds,serviceMusic);
   const target=$("fieldTarget"),go=$("fieldGo");
   let portalLock=false;
@@ -714,8 +744,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     status.textContent="";
   }
   function film(name) {
-    const resume=!audio.paused;
-    audio.pause();
+    if (!audio.paused) resumeAudio=true;
+    pauseEffect(audio);
     return new Promise(resolve=>{
       const finish=()=>{
         if (waitMovie!==finish) return;
@@ -725,7 +755,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         movie.onended=movie.onerror=movie.onplaying=null;
         movie.pause();movie.hidden=$("skipMovie").hidden=true;
         movie.removeAttribute("src");movie.load();
-        if (resume && !vm.cancelled && !paused && !hidden) audio.play().catch(()=>{});
+        if (!vm.cancelled) playback();
         resolve();
       };
       waitMovie=finish;
@@ -1160,7 +1190,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       }
       case 100:{
         const owner=vm;
-        music("PI23");audio.loop=true;playback();
+        serviceMusic("PI23");
         return ui.trade(state,x).then(id=>{
           if (vm===owner) dispatch(133,[song||"NONE"]);
           if (vm===owner && id && owner.programs[id]) return owner.run(id);
@@ -1233,7 +1263,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 147:
         // PAL3 ends the current script after the credits. Reset cancels
         // nested callers too, before they can autosave over the last checkpoint.
-        finishRecording();
         return preview().then(()=>menu.title());
       case 148:if (sceneEffects.has(x)) fieldFx.prepare(-x);break;
       case 144:fxTarget=actor(x)?.root;break;
@@ -1391,8 +1420,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 118:return tween(x,t=>shake=y*.25*(1-t));
       case 133:
         song=x;
-        if (x==="NONE") {audio.pause();resumeAudio=false;break;}
-        music(x);audio.loop=true;playback();break;
+        serviceMusic(x);break;
       case 204:
         controlled=x===0 || x===1;
         if (controlled) {
@@ -2492,7 +2520,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       const track=script?song:resources.tracks.combat[cityId];
       const result=await encounter(state,foes,arena,orientation,track,script,!!voyage,firstBattle.take(),world.info.title);
       if (result==="loss" && !script?.continueOnLoss) {
-        finishRecording();
         await preview();menu.title();return;
       }
       grace=result==="win"?1:4;
@@ -2813,8 +2840,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       player.play("c01");
       progress();
       refreshTargets();
-      if (location.hash==="#game" && !world.info.maze) autoPending=true;
-      nextCapture=Math.min(nextCapture,gameTime()+1000);
+      if (campaign && !world.info.maze) autoPending=true;
     } catch(e) {if (vm===script) fail(e);}
     finally {
       if (townCast===script) townCast=null;
@@ -2833,9 +2859,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     return machine;
   }
   function reset() {
-    recording=false;nextCapture=0;recordError=false;
+    campaign=false;$("storyTools").hidden=true;
     fieldFx?.dispose();fieldFx=null;fxTarget=null;
-    showNotice("save",null);
     worldTurn.set(0,0,0);
     canvas.style.filter="";
     firstBattle.cancel();preparedWorld=null;
@@ -2866,8 +2891,11 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     waitLine=nextPage=lineActor=null;avatar=null;caption=null;
     sounds.reset();
     actors.get(5).changeSkin("109");
-    if (started) audio.pause();
-    audio.loop=false;
+    if (started) {
+      pauseEffect(audio);
+      if (audio===gameMusic) {audio.removeAttribute("src");audio.load();}
+      else audio.loop=false;
+    }
     timer.reset();song=null;
     state=new GameState();
     vm=storyMachine();
@@ -2904,7 +2932,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   async function rehearse() {
     if (location.hash!=="#story") return;
-    reset();
+    reset();usePlayer();
     const owner=vm,entry=practice=rehearsals[Number(sideSelect.value)];
     prepareRehearsal(state,entry,game);
     started=busy=true;
@@ -2950,12 +2978,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   $("sideBack").onclick=()=>preview().catch(fail);
   function start(shortcut) {
     if (started) return;
-    if (location.hash==="#game") {
-      state.beginJourney(game);
-      recording=true;
-    }
+    usePlayer();
+    if (campaign) state.beginJourney(game);
     skipIntro=shortcut;
-    audio.pause();
+    pauseEffect(audio);
     intro.hidden=true;
     started=true;updateTimer();
     $("curtain").style.opacity=1;
@@ -3145,9 +3171,21 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       if (off) movie.pause();
       else movie.play().catch(()=>{});
     }
-    const musicOff=paused || suspended || $("story").hidden || (dialog.open && !dialog.classList.contains("gMenu"));
-    if (started && musicOff && !audio.paused) {resumeAudio=true;audio.pause();}
-    if (!musicOff && resumeAudio && !waitMovie) {resumeAudio=false;audio.play().catch(()=>{});}
+    const musicOff=paused || suspended || offPage() || (dialog.open && !dialog.classList.contains("gMenu"));
+    if (!started) return;
+    if (musicOff) {
+      if (!audio.paused) resumeAudio=true;
+      pauseEffect(audio);
+    } else if (resumeAudio && !waitMovie && !fighting) {
+      resumeAudio=false;
+      const source=audio,url=source.src;
+      source.play().catch(error=>{
+        if (error.name==="NotAllowedError" && source===audio && source.src===url && !offPage() && !paused) {
+          resumeAudio=true;
+          awaitGesture(source);
+        }
+      });
+    }
   }
   function pause() {
     controls.cancel();
@@ -3156,7 +3194,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     $("storyPause").textContent=paused ? "继续" : "暂停";
     playback();
   }
-  audio.addEventListener("volumechange",()=>{
+  for (const source of [$("audio"),gameMusic]) source.addEventListener("volumechange",()=>{
+    if (source!==audio) return;
     movie.volume=audio.volume;movie.muted=audio.muted;
   });
   $("storyPause").onclick=pause;
@@ -3176,7 +3215,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   extra.addEventListener("change",()=>showOptions(false));
   $("storyReset").onclick=()=>{showOptions(false);returnToStart();};
   function returnToStart() {
-    finishRecording();
     preview().then(()=>{
       if (location.hash==="#game") menu.title();
     }).catch(fail);
@@ -3316,10 +3354,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (q) goal={points:[q],manualJump:true};
   }
   window.addEventListener("keydown",e=>{
-    if (!extra.hidden && !$("story").hidden && !dialog.open && e.code==="Escape") {
+    if (!extra.hidden && !offPage() && !dialog.open && e.code==="Escape") {
       e.preventDefault();showOptions(false);options.focus();return;
     }
-    if (fighting || rounds.active || !$("fieldPanel").hidden || $("story").hidden || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select,input")) return;
+    if (fighting || rounds.active || !$("fieldPanel").hidden || offPage() || favorDialog?.open || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select,input")) return;
     if (e.target.id==="storySprint" && ["Space","Enter"].includes(e.code)) return;
     if (e.code==="Escape" && !waitMovie) {
       e.preventDefault(); // Do not let the browser dismiss the menu opened by this same key.
@@ -3343,25 +3381,22 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   });
   function visibility(activity=false) {
     updateTimer();
-    hidden=suspended || $("story").hidden || dialog.open;
+    hidden=suspended || offPage() || dialog.open || !!favorDialog?.open;
     wheel.update();
     // A background tab may have had no animation frames for minutes.
     if (!hidden) last=performance.now();
     if (hidden) {atlas.close(false);scale.reset();adjacent.cancel();world?.waterFX.release();stealth.hide();}
     if (suspended || $("story").hidden) {firstBattle.cancel();preparedWorld=null;}
-    if (started) audio.loop=true;
+    if (started && !offPage()) audio.loop=true;
     controls.cancel();hud.invalidate();
     if (!activity) playback();
   }
-  let recording=false,nextCapture=0,recordError=false;
   let last=0,autoPending=false;
-  new MutationObserver(()=>visibility()).observe($("story"),{attributes:true,attributeFilter:["hidden"]});
   watchRenderer(renderer,()=>{resize();render();});
   document.addEventListener("pal3activity",()=>{
     if (!suspended) resize();
     else {
       if (document.documentElement.classList.contains("waitingResource")) render();
-      else if (started) captureProgress(true);
       wheel.clear();
     }
     visibility(true);
@@ -3373,8 +3408,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     const dt=Math.min(.1,delta);
     last=now;
     atlas.sync();
-    controls.show(!atlas.open && free() && !rounds.active && !feedback.loading && !items?.focus && !jumping &&
-      !waitMovie && !waitLine && $("fieldPanel").hidden);
+    const canMove=!atlas.open && free() && !rounds.active && !feedback.loading && !items?.focus && !jumping &&
+      !waitMovie && !waitLine && $("fieldPanel").hidden;
+    controls.show(canMove);
+    $("storyTools").toggleAttribute("hidden",!campaign || !canMove || !!practice);
     if (suspended || hidden || paused || !world || fighting || rounds.active) return;
     if (waitMovie) return;
     scale.frame(now);
@@ -3446,7 +3483,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     $("storySave").disabled=!free() || world.info.maze || !!practice;
     $("storyLoad").disabled=busy || fighting;
     if (free()) {
-      captureProgress();
       if (autoPending && !practice && !world.info.maze && !jobs.size) {
         autoPending=false;
         try {
@@ -3501,42 +3537,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (!session.canLand(target)) return feedback.notify("当前剧情尚未开放"+target.label+"。");
     await landAt(target);
   }
-  const record=resumeRecord(validateSave);
-  function safePoint() {
-    return started && controlled && allowInput && !busy && !practice && !fighting && !voyage &&
-      !jumping && !standingOn && !jobs.size && !waitLine && !waitMovie && !rounds.active &&
-      !feedback.loading && !items?.focus && !stealth.active && player.root.visible &&
-      !restoringScene && player.action!=="z05" && $("fieldPanel").hidden && !document.querySelector("dialog[open]");
-  }
-  function captureProgress(force=false) {
-    if (!recording || location.hash!=="#game" || $("story").hidden ||
-        (!force && gameTime()<nextCapture) || !safePoint()) return;
-    nextCapture=gameTime()+15000;
-    try {
-      const scene=session.checkpoint();
-      if (!scene) return;
-      record.write(state,scene,timer.read());
-      if (recordError) showNotice("save",null);
-      recordError=false;
-    } catch {
-      recordError=true;
-      showNotice("save","临时保存失败，请手动存档",()=>showNotice("save",null));
-    }
-  }
-  function finishRecording() {
-    if (!recording) return;
-    recording=false;
-    try {record.finish();} catch { /* Never remove another window's record. */ }
-    showNotice("save",null);
-  }
-  updateGuard(()=>{
-    if (!started) return !busy && !feedback.loading;
-    if (!safePoint()) return false;
-    captureProgress(true);
-    return !recordError;
-  });
+  // Reloading a live session would discard progress since the last real save.
+  updateGuard(()=>!started && !busy && !feedback.loading);
   const session={
-    record,finishRecording,returnToStart,inCampaign:()=>recording,
+    returnToStart,inCampaign:()=>campaign,
     validateSave,
     arcContext:{game,catalog,resources,layout:key=>api("arc/layout/"+key)},
     exploreDestination,
@@ -3585,6 +3589,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       const scene=save.scene;
       validateSave(save);
       reset();
+      usePlayer();
       state=save.state;
       actors.get(2).setLongkuiMode(state.longkuiMode??0);
       if (state.journey) state.beginJourney(game);
@@ -3661,12 +3666,11 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         elapsed=scene.elapsed;song=scene.song;
         if (stealth.active && (!song || song==="NONE")) song=world.info.song;
         world.animate(elapsed,null,true);
-        if (song && song!=="NONE") {music(song);resumeAudio=true;}
+        serviceMusic(song??world.info.song);
         $("storyStage").textContent=scene.stage;
         $("storyPause").disabled=false;
         $("storyHint").textContent=fieldHelp();
         timer.reset(save.ms);
-        recording=location.hash==="#game" && state.journey;
         busy=false;controlled=allowInput=true;
         refreshTargets();progress();render();playback();
         feedback.progress(1);
@@ -3685,12 +3689,26 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     },
     async begin(shortcut) {
       try {
-        if (started) {finishRecording();await preview();}
+        if (started) await preview();
         start(shortcut);
       } catch(e) {fail(e);}
     }
   };
   const menu=gameMenu(game,dialog,session);
+  $("storyRecover").onclick=()=>{
+    if (!campaign || !free()) return;
+    menu.click();feedback.notify(session.recover());
+    canvas.focus({preventScroll:true});
+  };
+  $("storyFavor").onclick=()=>{
+    if (!campaign || !free()) return;
+    menu.click();
+    favorDialog=favorPanel($("story"),state,game,sounds.play);
+    visibility();
+    favorDialog.addEventListener("close",()=>{
+      favorDialog=null;visibility();canvas.focus({preventScroll:true});
+    },{once:true});
+  };
   $("storyMenu").onclick=$("partyHead").onclick=()=>{if (!rounds.active) {menu.click();menu.open();}};
   $("storySave").onclick=()=>{menu.click();menu.openSlots(false);};
   $("storyLoad").onclick=()=>{menu.click();menu.openSlots(true);};

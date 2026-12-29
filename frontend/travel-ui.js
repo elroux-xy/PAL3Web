@@ -9,7 +9,7 @@ export function travelScreen(game,title,theme) {
   dialog.setAttribute("aria-label",title);
   const texture=id=>assetURL("texture/"+game.pack+"/"+id);
   dialog.style.cursor="url("+texture(game.field["cursor/jt"])+") 0 0, auto";
-  const hud=node(dialog,"div","travelHUD"),audio=document.getElementById("audio");
+  const hud=node(dialog,"div","travelHUD"),audio=document.getElementById(location.hash==="#game"?"gameMusic":"audio");
   const resume=!audio.paused,voices=new Map();
   audio.pause();
   function play(name,loop=false) {

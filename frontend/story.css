@@ -1,3 +1,4 @@
+#isolatedStory{grid-column:1/-1;width:100%;height:calc(100dvh - 120px);min-height:420px;border:none}
 #story{grid-column:1/-1;display:flex;flex-direction:column;height:clamp(530px,calc(100dvh - 217px),900px)}
 .storyBar,.storyHelp{display:flex;align-items:center;padding:10px 18px;gap:10px;color:var(--muted);font-size:14px}
 .storyBar strong{font:700 22px var(--serif);letter-spacing:2px;color:var(--ink)}
@@ -23,8 +24,12 @@
 .storyBar button:hover,.storyBar button[aria-pressed=true]{color:var(--jade);background:#dfede5}
 .storyHelp{display:grid;grid-template-columns:minmax(0,1fr) auto;flex:none;gap:6px 14px;padding-block:5px;min-height:42px;font-size:13px}
 #storyHint{min-width:0;line-height:1.35;max-height:2.7em;overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere}
-#storyProgress{justify-self:end;white-space:nowrap}
-.storyHelp:has(#storyActions:not([hidden])>:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,max-content) minmax(0,1fr)}
+.storyDetails,#storyTools{display:flex;align-items:center;gap:6px}
+.storyDetails{justify-self:end;white-space:nowrap;gap:12px}
+#storyTools button{padding:5px 9px;min-height:32px;font-size:inherit;white-space:nowrap;border-radius:9px;background:#edf3ea;color:var(--jade)}
+#storyTools button:hover{background:#dfede5}
+#story.campaign:not(.expanded,.fighting){height:clamp(460px,calc(100dvh - 150px),1080px)}
+.storyHelp:has(#storyActions:not([hidden])>:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(0,max-content) minmax(max-content,1fr)}
 #storyActions{display:flex;align-items:center;justify-content:center;gap:6px;max-width:56vw;min-width:0}
 #storyActions:not(:has(>:not([hidden]))){display:none}
 #storyActions>*{min-width:0;width:auto;min-height:32px;padding:4px 12px;font-size:14px;white-space:nowrap;border-radius:9px}
@@ -130,6 +135,8 @@
 @media(max-width:660px){
   nav{gap:clamp(4px,2.2vw,13px);justify-content:space-between}nav button{font-size:clamp(11px,3vw,13px)}
   #story{height:72dvh;min-height:415px}
+  .storyDetails,#storyTools{gap:4px}
+  #storyTools button{padding-inline:5px}
   .storyBar,.storyHelp{padding:8px;gap:4px;font-size:11px}
   .storyBar button,.storyBar select{font-size:12px;padding:4px}
   .storyBar strong{letter-spacing:0;font-size:15px}
@@ -152,10 +159,16 @@
 .fieldOptions button{padding:9px;color:#f8efd4;background:#38605a;border-radius:6px}
 .fieldOptions button:hover{background:#e5ce91;color:#173536}
 
-@media(max-width:940px) and (min-height:501px),(max-width:660px){
+@media(max-width:990px) and (min-height:501px),(max-width:760px){
   .storyHelp:has(#storyActions:not([hidden])>:not([hidden])){grid-template-columns:minmax(0,1fr) auto}
   #storyActions{grid-row:2;grid-column:1/-1;max-width:100%;gap:4px}
   #storyActions>*{padding-inline:8px;min-height:34px;font-size:13px}
+}
+@media(max-height:500px) and (min-width:761px){
+  #storyActions{max-width:46vw}
+  #storyActions>*{padding-inline:6px;font-size:12px}
+  .storyDetails,#storyTools{gap:4px}
+  #storyTools button{padding-inline:5px}
 }
 @media(pointer:coarse),(max-width:1040px){#storySprint{order:-1}}
 .favorPanel{width:min(560px,94vw);max-height:92dvh;padding:clamp(14px,3vw,26px);margin:auto;

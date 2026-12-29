@@ -72,7 +72,7 @@ export function watchUpdates(resources) {
       const label=changed?(updated?"应用和资源更新":"应用有新版本"):"资源已更新";
       async function apply() {
         if (updating || shown!==tag) return;
-        if (!safe()) return offer("操作结束后再点更新",apply);
+        if (!safe()) return offer(storyReady()?"操作结束后再点更新":"存档并返回标题后再点更新",apply);
         updating=true;
         showNotice("resource-update","正在核对版本…");
         try {

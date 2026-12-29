@@ -24,7 +24,8 @@ export async function createSimulator(api) {
   const root=$("simulator");
   root.innerHTML=`<form id="simForm"></form><div id="simPlay" hidden></div><p id="simError" role="alert" hidden></p>`;
   const form=$("simForm"),play=$("simPlay"),error=$("simError");
-  const background=$("audio"),music=gameAudio(),cues=new Set();
+  let background;
+  const music=gameAudio(),cues=new Set();
   music.loop=true;
   const practiceOrder=new Map();
   let match,resume=false,fieldReject;
@@ -35,7 +36,7 @@ export async function createSimulator(api) {
     music.pause();
     for (const cue of cues) cue.pause();
     cues.clear();
-    if (resume) background.play().catch(()=>{});
+    if (resume && (background===$("gameMusic"))===(location.hash==="#game")) background.play().catch(()=>{});
     resume=false;
     play.replaceChildren();
     play.hidden=true;
@@ -124,6 +125,7 @@ export async function createSimulator(api) {
       // Keep the shortcut reachable before the horizontally scrolling controls.
       $("battleModels").before(winButton);
     } else $("simBack").onclick=leave;
+    background=$(options.field && location.hash==="#game"?"gameMusic":"audio");
     resume=!background.paused;
     background.pause();
     music.volume=background.volume;
