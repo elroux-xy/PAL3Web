@@ -84,7 +84,7 @@ export function saveEditor(root,game,resources) {
     button(bar,"刷新列表",()=>{if (mayLeave()) refresh();});
     if (blocked.length) node(root,"small","editBlocked","已保护不可读或版本过新的记录 · "+blocked.join("、"));
     if (!list.length) {
-      node(root,"p","editEmpty","当前浏览器还没有可修改的剧情存档。请先在「进入游戏」保存进度，或通过「旧的回忆 → 存档管理」导入。");
+      node(root,"p","editEmpty","当前浏览器还没有可修改的剧情存档。请先在「开始游戏」保存进度，或通过「旧的回忆 → 存档管理」导入。");
       return;
     }
     const {save}=slot;

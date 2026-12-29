@@ -49,10 +49,10 @@ export function siteMenu($) {
     }
   },true);
   compact.addEventListener("change",()=>drawer(false));
-  // Leave gestures inside game canvases, dialogs and fullscreen to their owners.
+  // The inline menu pages keep navigation. Modal dialogs and fullscreen own gestures.
   document.addEventListener("touchstart",e=>{
     start=null;
-    if(!compact.matches || e.touches.length!==1 || document.querySelector("dialog[open],.expanded")) return;
+    if(!compact.matches || e.touches.length!==1 || document.querySelector("dialog:modal,.expanded")) return;
     const t=e.touches[0];
     if(!shade.hidden || (t.clientX<=24 && !e.target.closest("canvas,input,select"))) start=t;
   },{passive:true});

@@ -165,7 +165,7 @@ export function manageResources(dialog) {
         };
         if(select.disabled) add(card,"p","启用本包的"+roleNames[id]+"并使其生效后可选外观。");
       }
-      if(hasOutfits) add(card,"p","外观用于进入游戏和场景漫游。游戏内战斗中，龙葵使用红龙葵外观。");
+      if(hasOutfits) add(card,"p","外观用于「开始游戏」和「场景漫游」。游戏内战斗中，龙葵使用红龙葵外观。");
     }
   }
   function change() {

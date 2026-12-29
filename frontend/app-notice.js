@@ -11,7 +11,8 @@ function place() {
   if (document.querySelector(".launching #gameLaunch") && notices.get("network")?.secondary)
     host=document.getElementById("gameLaunch");
   else if (dialog.open && document.documentElement.classList.contains("waitingResource") && notices.has("network")) host=dialog;
-  else if (dialog.matches(".gTitle[open]")) host=dialog.querySelector(".gTip");
+  else if (dialog.matches(".gTitle[open]")) host=dialog.querySelector(".gTip")??(active?dialog:host);
+  else if (active && dialog.matches(".gMenu[open]:not(:modal)")) host=dialog;
   else if (dialog.open && notices.has("graphics")) host=dialog;
   else if (active) {
     host=active.querySelector("#simPlay:not([hidden]) .simToolbar,#simForm:not([hidden]) .simHeading")

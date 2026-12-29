@@ -2,7 +2,7 @@ import {jsonAsset,refreshReads,mediaRetry} from "./network.js";
 import {originalURL as assetURL} from "./resources.js";
 import "./viewport.js";
 import {siteMenu} from "./site-menu.js";
-import {fullscreenButton,exitFullscreen,setActive} from "./fullscreen.js";
+import {fullscreenButton,exitFullscreen} from "./fullscreen.js";
 const $ = id => document.getElementById(id);
 const shapes = {
   list:"M3 5h18M3 12h18M3 19h18",
@@ -325,8 +325,6 @@ async function tab(name, item=null) {
     }
   } else simulator?.then(s=>s.leave(),()=>{});
   if (overlay==="game" && document.documentElement.classList.contains("launching")) {
-    // Standalone already owns the viewport. No gesture or native API needed.
-    setActive($("story"));
     $("gameLaunch").querySelector("span").textContent="正在读取游戏资源…";
   }
   if (name==="story") getTheater();
