@@ -1,5 +1,5 @@
 import {jsonAsset} from "./network.js";
-import {gameAudio} from "./activity.js";
+import {gameAudio,pauseEffect} from "./activity.js";
 import {assetURL,playMovie} from "./resources.js";
 import {node} from "./native-ui.js";
 import {movieBackdrop} from "./fullscreen.js";
@@ -17,7 +17,7 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
   const host=node(dialog,"div","nativePanel"),panel=fieldPanel(game,{play:sound},host);
   const audio=gameAudio();
   audio.loop=true;
-  let playing,paused,media,closed=false,abort;
+  let playing,paused,media,closed=false,abort,away=false;
   function volume() {
     for (const el of [audio,media]) if (el) {
       el.volume=player.volume;el.muted=player.muted;
@@ -31,7 +31,7 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
   function restore() {
     audio.pause();playing=null;
     if (media) {media.onended=media.onerror=null;media.pause();media.removeAttribute("src");media.load();media=null;}
-    if (!closed) paused?.forEach(el=>el.play().catch(()=>{}));
+    if (!closed && !away) paused?.forEach(el=>el.play().catch(()=>{}));
     paused=null;
   }
   function stop() {
@@ -43,7 +43,7 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
     playing=key;
     audio.pause();
     const track=tracks.find(s=>s.name.toUpperCase()===key+".MP3");
-    if (track) {audio.src=assetURL("audio/"+track.id);volume();audio.play().catch(()=>{});}
+    if (track) {audio.src=assetURL("audio/"+track.id);volume();if (!away) audio.play().catch(()=>{});}
   }
   function choose({root,clear,finish,picture,label,control},info) {
     const exit=()=>finish(null);
@@ -91,10 +91,11 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
     video.onplaying=()=>{loading.hidden=true;};
     video.onclick=video.onended=done;
     playMovie(video,key,{
+      paused:()=>away,
       blocked:()=>{loading.hidden=true;video.controls=true;video.onclick=null;},
       failed:()=>{loading.hidden=false;loading.textContent="影片读取失败 · 等待网络或点击返回";}
     });
-    const keydown=e=>{if (e.code==="Space") {e.preventDefault();e.stopPropagation();done();}};
+    const keydown=e=>{if (!away && e.code==="Space") {e.preventDefault();e.stopPropagation();done();}};
     document.addEventListener("keydown",keydown,true);
     return ()=>document.removeEventListener("keydown",keydown,true);
   }
@@ -122,7 +123,7 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
         } else {
           const {playRound}=await import("./replay-round.js");
           if (abort.signal.aborted) continue;
-          await playRound({api,panel,game,music,signal:abort.signal,status,dialog},choice,info.hints[choice]);
+          await playRound({api,panel,game,music,signal:abort.signal,status,dialog,paused:()=>away},choice,info.hints[choice]);
         }
       } catch (error) {
         if (!abort.signal.aborted) {
@@ -136,7 +137,13 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
     if (!closed) {stop();returnHome();}
   }
   run().catch(error=>{console.error(error);if (!closed) {stop();returnHome();}});
-  return {stop,back(){
+  function pause(off) {
+    away=off;panel.pause(off);
+    const clip=media??audio;
+    if (off) pauseEffect(clip);
+    else if (media || playing) clip.play().catch(()=>{});
+  }
+  return {stop,pause,playing:()=>!!paused,back(){
     if (abort) {abort.abort();panel.cancel();}
     else {stop();returnHome();}
   }};

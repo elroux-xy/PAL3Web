@@ -44,8 +44,6 @@ export function favorPanel(host,base,game,play,practice=false) {
   }
   function history() {
     show(base,"好感度");
-    button(body,"试演好感与结局",start);
-    node(body,"p","favorNote","试演从当前数值开始，含后续剧情剧透，不影响游戏和存档。");
     const list=node(body,"ol");
     for (const {source,id,delta,value} of (base.favorLog??[]).slice().reverse()) {
       const row=node(list,"li","",source);
@@ -144,4 +142,5 @@ export function favorPanel(host,base,game,play,practice=false) {
   }
   dialog.showModal();
   if (practice) start();else history();
+  return dialog;
 }

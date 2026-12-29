@@ -10,7 +10,7 @@ body:has(#gameDialog:modal){overflow:hidden}
 #gameDialog[open]:not(:modal){position:absolute;inset:0;z-index:16}
 #story:has(>#gameDialog[open]:not(:modal))>:is(.storyBar,#theater,.storyHelp,.barDock){visibility:hidden}
 @media(max-height:600px){
-  #story:not(.expanded,.fighting){min-height:0;height:max(240px,calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom)))}
+  #story:not(.expanded,.fighting),#story.campaign:not(.expanded,.fighting){min-height:0;height:max(240px,calc(100dvh - 100px - var(--safe-top) - var(--safe-bottom)))}
 }
 :where(#gameDialog,#fieldPanel) button,#storyMenu,#storySave,#storyLoad,#partyHead{touch-action:manipulation}
 #gameDialog::backdrop{background:#071a1cd9;backdrop-filter:blur(6px)}
@@ -28,18 +28,6 @@ body:has(#gameDialog:modal){overflow:hidden}
 .gCloud{animation:clouds linear infinite alternate}
 @keyframes clouds{to{translate:72% 0}}
 @media(prefers-reduced-motion:reduce){.gCloud{animation:none}}
-.gPartyOptions{position:absolute;z-index:4;top:54px;right:10px;max-height:calc(100% - 66px);overflow:auto;overscroll-behavior:contain;display:grid;gap:3px;width:min(310px,94%);padding:6px;color:#fff3c8;background:#092e33f5;border:1px solid #ffefc069;box-shadow:0 5px 20px #00181966;border-radius:14px;font:15px/1.5 sans-serif}
-.gPartyOptions button{padding:7px 12px;min-height:38px;border-radius:9px;justify-content:start}
-.gPartyOptions button:is(:hover,:focus-visible){color:#fff;background:#23635e}
-.gPartyOptions>span{padding:4px 10px;color:#dcecdc}
-.gPartyOptions .gSlotNav{flex-direction:column;font-size:14px}
-.gPartyOptions .gSlotSteps>*{flex:1;min-width:0;justify-content:center;padding-inline:4px}
-.gPartyOptions .gSlotSteps select{min-width:6em}
-.gResume{position:absolute;top:3px;left:72px;z-index:2;color:#fff1c2;font-size:20px}
-.gResume>div{position:absolute;top:100%;left:0;display:grid;width:290px;padding:12px;gap:10px;background:#082f36;border:1px solid #669b90;border-radius:9px}
-.gResume button,.gResume summary{background:#144847;color:#d6fff5;border:1px solid #669b90;border-radius:6px;padding:6px 12px}
-.gResume button:hover,.gResume summary:hover{background:#265d59;color:#ffe4a3}
-.gResume small{color:#cde9e7;line-height:1.45}
 #gameDialog{border-radius:0}
 .gCard{width:min(440px,90vw);background:#f6ebce;border:4px double #7c6034;text-align:center;padding:28px;font-size:18px;white-space:pre-line}
 .gCard h2{color:#714021;letter-spacing:.12em;font:700 1.5em var(--serif)}

@@ -186,7 +186,7 @@ function validateExplorer(r) {
   for (const map of [r.stages,r.events]) check(map==null || map instanceof Map);
   check(r.monsters==null || Array.isArray(r.monsters) && r.monsters.every(m=>vector(m?.position)));
 }
-function decode(demo,raw,validate,temporary=false) {
+function decode(demo,raw,validate) {
   const record=parse(raw);
   check(object(record));
   if (Object.hasOwn(record,"version")) {
@@ -198,8 +198,7 @@ function decode(demo,raw,validate,temporary=false) {
   }
   const save=revive(record);
   check(Number.isFinite(save.ms) && save.ms>=0);
-  if (temporary) check(!demo && save.shot===null && save.state?.journey===true && save.version===version);
-  else check(typeof save.shot==="string" &&
+  check(typeof save.shot==="string" &&
     save.shot.length<256000 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(save.shot));
   check(demo?!save.scene?.cast:typeof save.scene?.code==="string");
   check(save.scene==null || object(save.scene) && (save.scene.stage==null || typeof save.scene.stage==="string"));
@@ -326,36 +325,4 @@ export function importSaves(demo,text,validate) {
     check(entry.record?.version===version,"不支持此存档版本，请更新网页");
     return {index:entry.index,save:decode(demo,JSON.stringify(entry.record),validate)};
   });
-}
-
-// A single atomic, thumbnail-free checkpoint. It cannot be selected as a
-// slot, exported as a normal save or rotated into the player's backups.
-const resumeKey="pal3.resume.story.v1";
-export function resumeRecord(validate) {
-  let previous,blocked=false,owned=false;
-  function read() {
-    const raw=localStorage.getItem(resumeKey);
-    previous=raw;
-    blocked=true;
-    const value=raw===null?null:decode(false,raw,validate,true);
-    blocked=false;
-    return value;
-  }
-  function current() {
-    check(previous!==undefined && localStorage.getItem(resumeKey)===previous,"临时记录已在其他窗口变化");
-  }
-  function write(state,scene,ms) {
-    check(!blocked);
-    const raw=encode(false,{state,scene,ms,shot:null});
-    decode(false,raw,validate,true);
-    current();
-    localStorage.setItem(resumeKey,raw);
-    previous=raw;owned=true;
-  }
-  function discard() {
-    current();
-    localStorage.removeItem(resumeKey);
-    previous=null;blocked=owned=false;
-  }
-  return {read,current,write,discard,claim(){current();owned=true;},finish(){if (owned) discard();}};
 }

@@ -24,7 +24,15 @@ export function storySounds(master) {
     v.audio.volume=effectsVolume*v.gain;
     v.audio.muted=master.muted;
   }
-  master.addEventListener("volumechange",()=>voices.forEach(volume));
+  const syncVolume=()=>voices.forEach(volume);
+  master.addEventListener("volumechange",syncVolume);
+  function setMaster(next) {
+    if (master===next) return;
+    master.removeEventListener("volumechange",syncVolume);
+    master=next;
+    master.addEventListener("volumechange",syncVolume);
+    syncVolume();
+  }
   window.addEventListener("pal3effects",()=>voices.forEach(volume));
   function stop(v) {
     voices.delete(v);
@@ -133,7 +141,7 @@ export function storySounds(master) {
       if (v.delay<=0) resume(v);
     }
   }
-  return {play,script,toggle,pause,tick,reset,enter,activate,
+  return {play,script,toggle,pause,tick,reset,enter,activate,setMaster,
     get roomLoop() {return sources.has("script:"+roomLoops[room]);},
     restoreLoop() {if (roomLoops[room]) script(roomLoops[room],0);}
   };
