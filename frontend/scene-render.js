@@ -265,6 +265,10 @@ function partyPose(root,meshes,motion,files,key,groups) {
   const bodyIndex=casual?casualBodyIndex(role,clip,code,groups):-1;
   const parts=meshes.map((mesh,index)=>{
     const {geometry,material,name,frustumCulled}=mesh,source=geometry.attributes.position;
+    // SCN keeps face indices and top-origin UVs on the shared render mesh,
+    // separate from its MV3 track. Restore native UVs on a private copy.
+    const group=index===bodyIndex && casual.style==="swim" && code!=="c01" ?
+      {...groups[index],indices:geometry.index.array,uv:geometry.attributes.uv.array.map((v,i)=>i%2?1-v:v)} : null;
     let body,detail,version=-1;
     function prepare() {
       const map=material.uniforms?.base.value;
@@ -294,7 +298,7 @@ function partyPose(root,meshes,motion,files,key,groups) {
         if (mesh.geometry!==geometry) restore();
         return;
       }
-      if(index===bodyIndex && casual.apply(mesh,clip,code,motion.tick)) {
+      if(index===bodyIndex && casual.apply(mesh,clip,code,motion.tick,group)) {
         mesh.scale.setScalar(1/63.5);
         mesh.frustumCulled=false;
         return;

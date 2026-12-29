@@ -13,6 +13,15 @@ from pal3.assets import resource_versions as versions
 
 ROLES = {"101": "jingtian", "102": "changqing", "104": "xuejian",
          "105": "longkui-blue", "106": "longkui-red", "107": "zixuan"}
+# Only roles and styles with a corresponding motion adapter can be loaded.
+# Each layout specifies vertices, triangle indices and idle morph targets.
+OUTFITS = {
+    ("104", "casual"): (42933, 215700, 12),
+    ("105", "casual"): (27198, 138744, 15),
+    ("105", "swim"): (25639, 143232, 15),
+    ("106", "casual"): (29510, 147318, 14),
+    ("107", "casual"): (44332, 226848, 13),
+}
 ERRORS = (ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError, OSError,
           RecursionError, RuntimeError, struct.error, Image.DecompressionBombError, SyntaxError)
 
@@ -20,6 +29,16 @@ ERRORS = (ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowE
 def require(valid):
     if not valid:
         raise ValueError("invalid resource pack")
+
+
+def outfit_filename(role, style):
+    return f"{ROLES[role]}-{style}.glb"
+
+
+def outfit_route(role, style):
+    # Preserve the v2 URL for existing casual outfits.
+    group = "preview" if style == "casual" else style
+    return f"hd-file/casual-characters/{group}/{role}"
 
 
 def member(folder, name):

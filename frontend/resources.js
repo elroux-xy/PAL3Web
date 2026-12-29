@@ -66,8 +66,9 @@ export function expressionURL(role,face) {
   return originalURL("hd-file/casual-characters/expression/"+role+"/"+face);
 }
 
-export function casualPreviewURL(role) {
-  const route="hd-file/casual-characters/preview/"+role;
+export function casualPreviewURL(role,style="casual") {
+  const group=style==="casual"?"preview":style;
+  const route="hd-file/casual-characters/"+group+"/"+role;
   return Object.hasOwn(versions,route) ? originalURL(route) : null;
 }
 

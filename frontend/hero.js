@@ -24,6 +24,7 @@ export async function loadHero(api,role="101") {
   const root=new THREE.Group(), body=new THREE.Group();
   const shade=new THREE.Color();
   const casual=fieldCasual(role,shade);
+  const sources=casual?.style==="swim" ? actions.map(a=>a.groups[0]) : null;
   root.add(body);
   body.scale.setScalar(1/63.5);
   // Most bodies blend C01/C02/C03 on a shared surface. Red Longkui
@@ -59,7 +60,7 @@ export async function loadHero(api,role="101") {
   const anchor=new THREE.Vector3(),back=new THREE.Vector3();
   let yaw=0,elevation=.34,distance=followDistance,action=0,elapsed=0,blend=1;
   function dress({mesh,detail},clip,tick) {
-    if(hd && detail && parts.length===1 && casual?.apply(mesh,clip,codes[action],tick,blend)) return;
+    if(hd && detail && parts.length===1 && casual?.apply(mesh,clip,codes[action],tick,sources?.[action],blend)) return;
     detail?.update(hd);
   }
   function pose(next,dt,snap=false) {

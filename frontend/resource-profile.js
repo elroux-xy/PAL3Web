@@ -5,9 +5,12 @@ export const modelKey="pal3.story.models";
 export const roleNames={101:"景天",102:"徐长卿",104:"雪见",105:"蓝龙葵",106:"红龙葵",107:"紫萱"};
 export const compact=matchMedia("(pointer:coarse)").matches || navigator.deviceMemory<=4;
 export let packages=[];
-export const outfitKeys={104:"xuejianOutfit",105:"blueOutfit",106:"redOutfit"};
-const outfits=new Set();
-export function casualEnabled(role) {return outfits.has(role);}
+export const outfitKeys={104:"xuejianOutfit",105:"blueOutfit",106:"redOutfit",107:"zixuanOutfit"};
+export const outfitLabels={casual:"常服",swim:"泳装"};
+export const outfitStyles={104:["casual"],105:["casual","swim"],106:["casual"],107:["casual"]};
+const outfits=new Map();
+export function activeOutfit(role) {return outfits.get(role);}
+export function casualEnabled(role) {return activeOutfit(role)==="casual";}
 let profile={};
 try {
   const saved=JSON.parse(localStorage.getItem(key));
@@ -19,8 +22,10 @@ export function selection(pack,preferences=profile) {
   const saved=Object.hasOwn(preferences,pack.id) ? preferences[pack.id] : null;
   const selected={enabled:typeof saved?.enabled==="boolean"?saved.enabled:pack.builtin,
     excluded:Array.isArray(saved?.excluded)?saved.excluded.filter(r=>Object.hasOwn(roleNames,r)):[]};
-  if(pack.builtin) for(const key of Object.values(outfitKeys))
-    if(saved?.[key]==="casual") selected[key]="casual";
+  if(pack.builtin) for(const [role,key] of Object.entries(outfitKeys)) {
+    const style=saved?.[key];
+    if(outfitStyles[role].includes(style)) selected[key]=style;
+  }
   return selected;
 }
 export function resolvePacks(rows,preferences=profile) {
@@ -41,8 +46,9 @@ export function configure(rows) {
   outfits.clear();
   for(const [role,key] of Object.entries(outfitKeys)) {
     const name="character/"+role,route=active.get(name);
-    if(route && rows.some(p=>p.builtin && p.assets?.[name]===route && selection(p)[key]==="casual"))
-      outfits.add(role);
+    const pack=route && rows.find(p=>p.builtin && p.assets?.[name]===route);
+    const style=pack && selection(pack)[key];
+    if(style) outfits.set(role,style);
   }
   packages=rows;
   chosen.clear();

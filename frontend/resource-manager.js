@@ -1,5 +1,5 @@
 import {originalURL,casualPreviewURL} from "./resources.js";
-import {packages as initial,roleNames,outfitKeys,compact,selection,resolvePacks,modelKey,saveProfile} from "./resource-profile.js";
+import {packages as initial,roleNames,outfitKeys,outfitStyles,outfitLabels,compact,selection,resolvePacks,modelKey,saveProfile} from "./resource-profile.js";
 
 function add(parent,tag,text) {
   const node=document.createElement(tag);
@@ -36,8 +36,8 @@ export function manageResources(dialog) {
   dialog.oncancel=event=>{if(busy) event.preventDefault();};
   result.textContent=latest?"服务端已变更，请保存设置并刷新页面。":"";
   function transfer(zip) {
-    if(zip?.size>128*1024*1024) {
-      result.textContent="ZIP 不能超过 128 MiB。";
+    if(zip?.size>256*1024*1024) {
+      result.textContent="ZIP 不能超过 256 MiB。";
       return;
     }
     if(busy) return;
@@ -95,7 +95,7 @@ export function manageResources(dialog) {
     const hasParty=Object.keys(roleNames).some(r=>winners.has("character/"+r));
     master.disabled=!hasParty;
     if(!hasParty) master.checked=false;
-    if(!packages.length) add(list,"p","当前使用原版角色。可导入高精度模型与常服整合包。");
+    if(!packages.length) add(list,"p","当前使用原版角色。可导入高精度模型与外观整合包。");
     for(const pack of packages) {
       const card=add(list,"div");
       card.className="rpCard";
@@ -140,15 +140,23 @@ export function manageResources(dialog) {
         link.setAttribute("aria-label","下载"+roleNames[id]+"待机模型");
       }
       if(!pack.builtin) continue;
-      const outfits=roles.filter(id=>outfitKeys[id] && (latest?latest.outfits.includes(id):casualPreviewURL(id)));
-      for(const id of outfits) {
+      let hasOutfits=false;
+      for(const id of roles) {
+        if(!outfitKeys[id]) continue;
+        // Installation changes the server catalog before this page can reload.
+        const choices=outfitStyles[id].filter(style=>latest?.styles ?
+          latest.styles[id]?.includes(style) : casualPreviewURL(id,style));
+        if(!choices.length) continue;
+        hasOutfits=true;
         const row=add(card,"label",roleNames[id]+"外观");
         row.className="rpOutfit";
         const select=add(row,"select");
         select.dataset.outfit=id;
         select.add(new Option("原始高精度模型","default"));
-        select.add(new Option("常服高精度模型","casual"));
-        select.value=selected[outfitKeys[id]]??"default";
+        for(const value of choices) {
+          const label=outfitStyles[id].length===1?outfitLabels[value]+"高精度模型":outfitLabels[value];
+          select.add(new Option(label,value,false,selected[outfitKeys[id]]===value));
+        }
         select.disabled=winners.get("character/"+id)!==pack.assets["character/"+id];
         select.onchange=()=>{
           selected[outfitKeys[id]]=select.value;
@@ -157,7 +165,7 @@ export function manageResources(dialog) {
         };
         if(select.disabled) add(card,"p","启用本包的"+roleNames[id]+"并使其生效后可选外观。");
       }
-      if(outfits.length) add(card,"p","外观用于进入游戏和场景漫游。游戏内战斗中，龙葵使用红龙葵外观。");
+      if(hasOutfits) add(card,"p","外观用于进入游戏和场景漫游。游戏内战斗中，龙葵使用红龙葵外观。");
     }
   }
   function change() {
