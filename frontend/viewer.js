@@ -110,6 +110,10 @@ export async function createViewer(api,showTexture,control) {
       const after=run && parent.querySelector('[value="'+run.id+'"]');
       parent.insertBefore(control,after?.nextSibling??null);
     }
+    // Switching between red outfits detaches and reattaches the same
+    // borrowed option. The browser otherwise selects the first real file.
+    if(selected===redJump) pose.value=redJump.id;
+    jumpButton.setAttribute("aria-pressed",String(selected===redJump));
   }
   const key = path => path.split("/").pop().toUpperCase();
   const actor = path => catalog.names[key(path)] || (catalog.hints[key(path)] ? "场景人物" : key(path));
@@ -292,6 +296,10 @@ export async function createViewer(api,showTexture,control) {
       closePreview();
       if(quality.hidden || !model.previews?.[style]) return;
       models.value=hdModels?"hd":"original";
+      if(selected===redJump) {
+        select(folder(selected));
+        return;
+      }
       refreshQuality();
       message.textContent=previewLabels[style]+"读取失败，已保留原模型";
       console.warn(message.textContent,error);
@@ -714,13 +722,14 @@ export async function createViewer(api,showTexture,control) {
         // of the replacement body (not necessarily group 0 in Z5022–24).
         pending.previewIndex=casualBodyIndex(pending.actor,pending.clip,pending.motion,data.groups);
         if (details[pending.previewIndex]) {
-          pending.previews=Object.fromEntries(outfitStyles[pending.actor].map(style=>
+          const previews=outfitStyles[pending.actor];
+          pending.previews=Object.fromEntries(previews.map(style=>
             [style,casualPreviewURL(pending.actor,style)]));
           pending.outfitClip=pending.clip;
-          // Both blue outfits support the same validated single-track clips.
-          if(pending.actor==="105") {
+          if(previews.includes("swim")) {
             // The moving head uses the original UV seams and triangle order.
-            pending.outfitClip={...pending.clip,sourceGroup:data.groups[0]};
+            pending.outfitClip={...pending.clip,sourceIndex:pending.previewIndex,
+              sourceGroup:data.groups[pending.previewIndex]};
           }
         }
         if (usesTeleport(item)) {

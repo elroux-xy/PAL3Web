@@ -20,6 +20,7 @@ OUTFITS = {
     ("105", "casual"): (27198, 138744, 15),
     ("105", "swim"): (25639, 143232, 15),
     ("106", "casual"): (29510, 147318, 14),
+    ("106", "swim"): (21356, 121896, 14),
     ("107", "casual"): (44332, 226848, 13),
 }
 ERRORS = (ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError, OSError,

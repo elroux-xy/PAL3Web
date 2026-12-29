@@ -60,7 +60,7 @@ export async function loadHero(api,role="101") {
   const anchor=new THREE.Vector3(),back=new THREE.Vector3();
   let yaw=0,elevation=.34,distance=followDistance,action=0,elapsed=0,blend=1;
   function dress({mesh,detail},clip,tick) {
-    if(hd && detail && parts.length===1 && casual?.apply(mesh,clip,codes[action],tick,sources?.[action],blend)) return;
+    if(hd && detail && parts.length===1 && casual?.apply(mesh,clip,codes[action],tick,sources?.[action],0,blend)) return;
     detail?.update(hd);
   }
   function pose(next,dt,snap=false) {
@@ -72,7 +72,7 @@ export async function loadHero(api,role="101") {
         for(const p of parts) p.mesh.visible=false;
         parts=surfaces[next];
         for(const p of parts) p.mesh.visible=true;
-        // Red's MV3 meshes differ, but all her casual poses share one mesh.
+        // Red's MV3 meshes differ, but each outfit uses a single mesh.
         blend=hd && casual?0:1;
       }
       action=next;elapsed=0;

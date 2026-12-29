@@ -199,6 +199,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       if(casual) {
         model.code=code;
         model.casualIndex=casualBodyIndex(a.model,model.clip,code,data.groups);
+        if(casual.style==="swim") model.swimGroup=data.groups[model.casualIndex];
       }
       model.halfDepth=data.halfDepth || (model.clip.max[2]-model.clip.min[2])/127;
       model.events=data.events;
@@ -289,7 +290,8 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       const alpha=(view.script?.opacity??view.fade??1)*(has(a,22)?.44:1);
       body.forEach((mesh,i)=>{
         const detail=pose.details?.[i];
-        if(hdModels && detail && i===pose.casualIndex && casual.apply(mesh,clip,pose.code,tick)) {
+        if(hdModels && detail && i===pose.casualIndex &&
+            casual.apply(mesh,clip,pose.code,tick,pose.swimGroup,i)) {
           // One costume spans all of this fighter's poses. Do not carry a
           // scythe teleport or a scripted fade over to the next action.
           const opacity=pose.flashAlpha??alpha;
