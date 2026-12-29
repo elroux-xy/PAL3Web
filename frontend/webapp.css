@@ -78,6 +78,11 @@ dialog:not(#gameDialog) {
 .gTip .resumeInfo {color:#ffedb0}
 .suspended :is(#story,#stage,#world,#simulator,#gameDialog) * {animation-play-state:paused!important}
 #gameDialog>.appNotice {position:absolute;top:var(--safe-top);right:var(--safe-right);z-index:50;max-width:90%}
+#gameDialog:has(.gMenuActions)>.appNotice {
+  right:auto;left:calc(var(--safe-left) + 8px);top:calc(var(--safe-top) + 10px);
+  max-width:calc(100% - var(--safe-left) - var(--safe-right) - 164px);
+}
+.barsFolded .gTitle>.appNotice {display:none}
 
 /* Keep the existing folded control's hit target, including near safe edges. */
 :root[data-connection]:not([data-connection=""]) #barToggle[aria-expanded=false] {

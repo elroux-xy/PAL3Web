@@ -69,13 +69,19 @@ main > section.expanded.barsFolded {
 }
 .fullToggle {flex:none;min-width:38px;min-height:38px;white-space:nowrap}
 .fullToggle[aria-pressed=true] svg {fill:none}
-.gameFull {
-  position:absolute;top:calc(var(--safe-top) + 8px);right:calc(var(--safe-right) + 10px);
-  padding:5px 15px;background:#102f33dc;border:1px solid #fff6;color:#fff3c8;border-radius:20px;font:15px sans-serif;
+.gMenuActions {
+  position:absolute;top:6px;right:10px;z-index:3;display:flex;align-items:center;gap:4px;
+  color:#fff3c8;background:#102f33e8;border:1px solid #fff5;border-radius:22px;
+  font:14px/1.25 sans-serif;box-shadow:0 2px 8px #001b2040;
 }
-.gameFull:hover {color:white;background:var(--jade)}
-.gTitle .gTip {bottom:max(var(--safe-bottom),calc(50% - min(37.5vw,50dvh - 27px) - 20px))}
-.gTitle .gLandscape {width:min(100vw,calc((100dvh - 54px - var(--safe-bottom) - var(--safe-top))*4/3));margin-bottom:calc(46px + var(--safe-bottom) - var(--safe-top))}
+.gMenuActions button {min-height:38px;border-radius:20px;padding-inline:14px}
+.gMenuActions .gameFull {padding:0}
+.gMenuActions button:is(:hover,:focus-visible,[aria-expanded=true]#titleMore) {color:white;background:var(--jade)}
+.expanded .gMenuActions {top:calc(var(--safe-top) + 6px);right:calc(var(--safe-right) + 10px)}
+.expanded .gShortcuts {
+  top:calc(var(--safe-top) + 54px);right:calc(var(--safe-right) + 10px);
+  max-height:calc(100% - var(--safe-top) - var(--safe-bottom) - 66px);
+}
 .expanded :is(.storyHelp,.worldHelp) {
   flex:none;gap:16px;white-space:nowrap;overflow-x:auto;scrollbar-width:none;
 }
@@ -164,15 +170,11 @@ main > section.expanded.barsFolded {
 
 /* Keep game controls and overlays live while the surrounding bars are folded. */
 .expanded.barsFolded :is(
-  .gTitle .gameFull,.gTitle .gTip,.storyBar,.storyHelp,#storyActions,
+  .gTitle .gMenuActions,.gTitle .gShortcuts,.gTitle .gTip,.storyBar,.storyHelp,#storyActions,
   .worldBar,#journey,.worldHelp,#worldHud,.place,
   .stageTitle,#resetView,.tools,.transport,
   .simHeading,.simToolbar,#simFooter:not(:has(#simAim:not([hidden])))
 ) {display:none!important}
-.barsFolded .gTitle .gLandscape {
-  margin-bottom:calc(var(--safe-bottom) - var(--safe-top));
-  width:min(100vw,calc((100dvh - var(--safe-bottom) - var(--safe-top))*4/3));
-}
 .barsFolded #simFooter>:not(#simAim) {display:none}
 .barsFolded #simAim {margin:auto}
 .barDock {
@@ -204,8 +206,8 @@ main > section.expanded.barsFolded {
   isolation:isolate;
 }
 .expanded #gameDialog.gMemories {background:#163962}
-.expanded #gameDialog.gMenu {background:#09282873}
-#gameDialog:is(.gMenu,.gMemories) {
+.expanded #gameDialog.gMenu:modal {background:#09282873}
+.expanded #gameDialog:is(.gMenu,.gMemories,.gTitle),#gameDialog:modal:is(.gMenu,.gMemories) {
   padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
 .expanded #gameDialog .gMat {
@@ -217,14 +219,12 @@ main > section.expanded.barsFolded {
   bottom:calc(var(--safe-bottom) + 4px);background:#092e33c9;border-radius:8px;
   flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;
 }
-.expanded .gTip button {flex:none}
-.expanded .gTip span {white-space:nowrap}
 .expanded .gTitle .gLandscape {
-  max-width:calc(100vw - var(--safe-left) - var(--safe-right));
   box-shadow:0 3px 22px #041b2299;
 }
 @media (orientation:landscape) {
-  .barsFolded .gTitle .gLandscape {margin:0;width:min(100vw,calc(100dvh * 4/3))}
+  .barsFolded #gameDialog.gTitle {padding:0}
+  .barsFolded .gTitle .gLandscape {max-width:none}
 }
 
 .filmMat {display:none}

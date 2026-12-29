@@ -45,6 +45,7 @@ export function levelLabel(level) {
 export function gameMenu(data,dialog,story) {
   let state,page,role,section,selected,fromTitle,clock,themeOff=false;
   let testing=false,demo,pending=null,alertBox=null,field=null,simulateMaze=false;
+  let testFolded=false;
   const home=dialog.parentElement;
   let atSavePoint=false;
   const canSave=()=>atSavePoint || (testing?(!field || !field.locked && (!field.maze || field.saveAnywhere)):!story.inMaze());
@@ -75,12 +76,16 @@ export function gameMenu(data,dialog,story) {
     theme.volume=player.volume;theme.muted=player.muted;
   }
   player.addEventListener("volumechange",volume);
+  // The music deck remains reachable below the inline title.
+  player.addEventListener("play",()=>theme.pause());
   volume();
   const sprite=(parent,path,cls)=>art(data,parent,path,cls);
   const nativeButton=(...args)=>imageButton(data,...args);
   function show(mode) {
     const host=field?$("world"):home;
     if (dialog.parentElement!==host) host.append(dialog);
+    // Site navigation can switch directly from a replay to the other menu.
+    extras?.stop();extras=null;
     clearInterval(clock);
     cancelAnimationFrame(barFrame);
     alertBox=null;
@@ -93,7 +98,10 @@ export function gameMenu(data,dialog,story) {
       sprite(dialog,titleRoot+art,"gMat");
     }
     if (!dialog.open) {
-      dialog.showModal();
+      // Keep site navigation live on the two menu pages. Party menus opened
+      // over a running game or explorer still block the surrounding page.
+      if (mode==="gTitle" || testing && !field) dialog.show();
+      else dialog.showModal();
       story.visibility();
     }
     dialog.focus({preventScroll:true});
@@ -107,6 +115,10 @@ export function gameMenu(data,dialog,story) {
   let extras;
   dialog.onclose=()=>{extras?.stop();extras=null;demoTimer.run(false);clearInterval(clock);theme.pause();story.visibility();};
   function back() {
+    if (closeShortcuts()) {
+      $("titleMore").focus({preventScroll:true});
+      return;
+    }
     const crafting=dialog.querySelector(".craftCurtain");
     if (crafting) {crafting.cancel?.();return;}
     if (extras) {extras.back();return;}
@@ -233,6 +245,43 @@ export function gameMenu(data,dialog,story) {
       catch {message("未能删除","记录已变化或浏览器拒绝了操作。");}
     },"确认放弃"));
   }
+  function menuTools(label,action) {
+    const tools=node(dialog,"div","gMenuActions");
+    const toggle=label && button(tools,label,action);
+    if (toggle) toggle.dataset.sound="silent";
+    const full=node(tools,"button","gameFull");
+    full.dataset.sound="silent";
+    full.append($("storyFull").querySelector("svg").cloneNode(true));
+    fullscreenButton(full);
+    return toggle;
+  }
+  function titleControls(active) {
+    if (active) {
+      menuTools();
+      return node(dialog,"div","gTip");
+    }
+    const more=menuTools("更多",()=>{
+      shortcuts.hidden=!shortcuts.hidden;
+      more.setAttribute("aria-expanded",String(!shortcuts.hidden));
+    });
+    const shortcuts=node(dialog,"div","gShortcuts");
+    shortcuts.id="titleShortcuts";
+    shortcuts.hidden=true;
+    more.id="titleMore";
+    more.setAttribute("aria-controls",shortcuts.id);
+    more.setAttribute("aria-expanded","false");
+    return shortcuts;
+  }
+  function closeShortcuts() {
+    const panel=$("titleShortcuts");
+    if (!panel || panel.hidden) return false;
+    panel.hidden=true;
+    $("titleMore").setAttribute("aria-expanded","false");
+    return true;
+  }
+  document.addEventListener("pointerdown",event=>{
+    if (dialog.open && !event.target.closest("#titleShortcuts,#titleMore")) closeShortcuts();
+  });
   function title() {
     field=null;demoTimer.run(false);
     testing=false;
@@ -271,13 +320,12 @@ export function gameMenu(data,dialog,story) {
         "《仙剑奇侠传三》 · 上海软星\n听剑阁 · PAL3Web\n技术参考 · Pal3.Unity、PAL3patch\n原版资源来自本机安装的游戏。")],
       ["离开游戏","likaiyouxi",410,446,"返回听剑阁",leave]
     ];
-    fullscreenButton(node(dialog,"button","gameFull"));
-    const foot=node(dialog,"div","gTip");
-    const help=node(foot,"span","","永安当  ·  序章");
+    const foot=titleControls(active);
+    const help=active && node(foot,"span","","永安当  ·  序章");
     const id=story.themeId();
     if (id!=null && player.paused) {
       if (!theme.src) theme.src=assetURL("audio/"+id);
-      const play=()=>theme.play().catch(()=>{});
+      const play=()=>{player.pause();theme.play().catch(()=>{});};
       const toggle=button(foot,"播放主题曲",()=>{
         themeOff=!theme.paused;
         if (themeOff) theme.pause();
@@ -299,7 +347,7 @@ export function gameMenu(data,dialog,story) {
     for (const [label,key,x,y,hint,action] of choices) {
       const el=nativeButton(frame,label,action,titleRoot+"btn_"+key);
       place(el,x,y,...(x===59||x===585 ? [128,256] : [236,156]));
-      el.onmouseenter=el.onfocus=()=>help.textContent=label+"  ·  "+hint;
+      if (help) el.onmouseenter=el.onfocus=()=>help.textContent=label+"  ·  "+hint;
       el.title=hint;
     }
   }
@@ -353,8 +401,13 @@ export function gameMenu(data,dialog,story) {
     const style=getComputedStyle(dialog);
     const [left,right,top,bottom]=[style.paddingLeft,style.paddingRight,style.paddingTop,style.paddingBottom].map(parseFloat);
     const w=dialog.clientWidth-left-right,h=dialog.clientHeight-top-bottom;
-    const scale=Math.min(w/800,(h-height-(controls?6:0))/600);
-    const center=top+(h-height)/2;
+    const room=h-height-(height?6:0);
+    // Use the side margin for the menu tools when possible. Otherwise keep
+    // the controls above the book, clear of the time display and tabs.
+    const tools=dialog.querySelector(".gMenuActions");
+    const head=tools && (w-h*4/3)/2<tools.offsetWidth+12 ? tools.offsetHeight+12 : 0;
+    const scale=Math.min(w/800,(room-head)/600);
+    const center=top+Math.max((h-height)/2,head+300*scale+(height?3:0));
     book.style.transform="translate(-50%,-50%) scale("+scale+")";
     // Only the purification preview can outgrow its 2x backing store.
     const sword=book.querySelector("canvas.gBlade");
@@ -384,6 +437,8 @@ export function gameMenu(data,dialog,story) {
     atSavePoint=false;
     field=scene;
     testing=test;demoTimer.run(test);
+    testFolded=false;
+    if (test && !field) theme.pause();
     state=test?(field?.state()??(demo??=menuDemo())):story.session();
     alignLeader();
     fromTitle=viaTitle;
@@ -449,6 +504,21 @@ export function gameMenu(data,dialog,story) {
     book.append(background);
     book.insertAdjacentHTML("beforeend",poisonFilters("menuPoison",menuTints));
     controls=node(dialog,"div","gControls");
+    if (testing && !field) {
+      controls.id="menuTestBar";
+      const toggle=menuTools("收起底栏",()=>{
+        testFolded=!testFolded;
+        update();
+        fit();
+      });
+      toggle.setAttribute("aria-controls",controls.id);
+      function update() {
+        controls.hidden=testFolded;
+        toggle.textContent=testFolded?"展开底栏":"收起底栏";
+        toggle.setAttribute("aria-expanded",String(!testFolded));
+      }
+      update();
+    }
     const name=pages.find(([k])=>k===page)[1];
     node(controls,"h2","",name);
     if (testing) {
