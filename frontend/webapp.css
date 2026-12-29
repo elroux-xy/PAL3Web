@@ -22,7 +22,7 @@ dialog:not(#gameDialog) {
   max-width:calc(var(--usable-width) - 12px);
   max-height:calc(var(--usable-height) - 12px);
 }
-.gControls,.gCard,.gTitle .gLandscape,.gTitle .gTip {max-width:var(--usable-width)}
+.gControls,.gCard,.gTitle .gLandscape {max-width:var(--usable-width)}
 .gCard {max-height:var(--usable-height);overflow:auto}
 #gameDialog.gReplay .nativePanel:not(:has(.replayFilm)) {
   inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
@@ -32,9 +32,9 @@ dialog:not(#gameDialog) {
   max-height:calc(96% - var(--hud-top) - var(--hud-bottom));
   max-width:calc(96% - var(--safe-left) - var(--safe-right));
 }
-.expanded :is(#storyStatus:not(:empty),#storyActions,#sideEnding) {max-width:calc(96% - var(--safe-left) - var(--safe-right))}
-.expanded :is(#storyActions,#sideEnding) {margin-bottom:var(--hud-bottom)}
-.expanded #storyActions,#world.expanded #conversation {overflow:auto}
+.expanded :is(#storyStatus:not(:empty),#sideEnding) {max-width:calc(96% - var(--safe-left) - var(--safe-right))}
+.expanded #sideEnding {margin-bottom:var(--hud-bottom)}
+#world.expanded #conversation {overflow:auto}
 .expanded .simSummary {max-width:calc(100% - var(--safe-left) - var(--safe-right))}
 @media (pointer:coarse) {
   body input:is([type=search],[type=number],[type=text]),body textarea {font-size:16px}
@@ -54,8 +54,7 @@ dialog:not(#gameDialog) {
   font:13px/1.35 sans-serif;max-width:min(48vw,240px);overflow-x:auto;white-space:nowrap;
 }
 .bar .appNotice {order:0}
-.gTip .appNotice {display:inline-flex;flex:none}
-.gTitle .gTip:has(.appNotice),.tools:has(.appNotice),.simHeading:has(.appNotice),
+.tools:has(.appNotice),.simHeading:has(.appNotice),
 .expanded :is(.storyBar,.worldBar,.simToolbar):has(.appNotice) {
   justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;
 }
@@ -71,11 +70,6 @@ dialog:not(#gameDialog) {
 /* Only the surrounding bar scrolls. Keep update and defer as separate targets. */
 .appNotice:has(> :nth-child(2)) {max-width:none;gap:6px}
 .bar .appNotice:has(> :nth-child(2)) {max-width:min(45vw,300px)}
-.gTitle .gTip:has(.resumeInfo),.gTitle .gTip:has(.appNotice) {
-  flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;
-}
-.gTip small {flex:none;white-space:nowrap}
-.gTip .resumeInfo {color:#ffedb0}
 .suspended :is(#story,#stage,#world,#simulator,#gameDialog) * {animation-play-state:paused!important}
 #gameDialog>.appNotice {position:absolute;top:var(--safe-top);right:var(--safe-right);z-index:50;max-width:90%}
 #gameDialog:has(.gMenuActions)>.appNotice {

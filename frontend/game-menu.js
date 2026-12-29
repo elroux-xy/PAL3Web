@@ -43,7 +43,7 @@ export function levelLabel(level) {
 }
 
 export function gameMenu(data,dialog,story) {
-  let state,page,role,section,selected,fromTitle,clock,themeOff=false;
+  let state,page,role,section,selected,fromTitle,clock;
   let testing=false,demo,pending=null,alertBox=null,field=null,simulateMaze=false;
   let testFolded=false;
   const home=dialog.parentElement;
@@ -98,9 +98,8 @@ export function gameMenu(data,dialog,story) {
       sprite(dialog,titleRoot+art,"gMat");
     }
     if (!dialog.open) {
-      // Keep site navigation live on the two menu pages. Party menus opened
-      // over a running game or explorer still block the surrounding page.
-      if (mode==="gTitle" || testing && !field) dialog.show();
+      // The campaign and the menu test share the current story viewport.
+      if (!field && (mode==="gTitle" || testing || location.hash==="#game")) dialog.show();
       else dialog.showModal();
       story.visibility();
     }
@@ -115,8 +114,8 @@ export function gameMenu(data,dialog,story) {
   let extras;
   dialog.onclose=()=>{extras?.stop();extras=null;demoTimer.run(false);clearInterval(clock);theme.pause();story.visibility();};
   function back() {
-    if (closeShortcuts()) {
-      $("titleMore").focus({preventScroll:true});
+    if (!alertBox && closeOptions()) {
+      $("partyOptionsToggle").focus({preventScroll:true});
       return;
     }
     const crafting=dialog.querySelector(".craftCurtain");
@@ -130,11 +129,13 @@ export function gameMenu(data,dialog,story) {
     if (testing && dialog.className==="gMenu") {
       testing=false;close();if (!field) $("storyTab").click();return;
     }
-    if (dialog.className==="gTitle" || !fromTitle) close();
+    if (dialog.className==="gTitle" && location.hash==="#game") leave();
+    else if (dialog.className==="gTitle" || !fromTitle) close();
     else title();
   }
   dialog.oncancel=e=>{e.preventDefault();if (!dialog.classList.contains("resuming")) back();};
   dialog.onkeydown=e=>{
+    if (dialog.classList.contains("resuming")) {e.preventDefault();return;}
     if (alertBox?.classList.contains("gArchive") && e.code!=="Escape") {
       e.stopPropagation();return;
     }
@@ -145,7 +146,7 @@ export function gameMenu(data,dialog,story) {
     }
     if (!["Enter","NumpadEnter"].includes(e.code)) return;
     const slots=dialog.className==="gMemories" || (dialog.className==="gMenu" && page==="system");
-    if (alertBox || (slots && !e.target.matches("input,select,.gControls button"))) {
+    if (alertBox || (slots && !e.target.matches("input,select,summary,.gControls button,.gPartyOptions button,.gResume button"))) {
       e.preventDefault();e.stopPropagation();
       if (e.repeat) return;
       if (alertBox) (alertBox.querySelector("button:focus")||alertBox.querySelector("button"))?.click();
@@ -195,8 +196,8 @@ export function gameMenu(data,dialog,story) {
     node(card,"p","",text);
     button(card,"返回",title);
   }
-  function begin(shortcut) {
-    const launch=()=>{close();story.begin(shortcut);};
+  function begin() {
+    const launch=()=>{close();story.begin(false);};
     if (story.started()) message("重新开始","当前进度、物品和阵型将被清空。",launch,"确认重来");
     else launch();
   }
@@ -209,11 +210,14 @@ export function gameMenu(data,dialog,story) {
     show("gReplay");
     extras=titleExtras(data,dialog,sound,theme,player,mode,()=>{extras=null;title();});
   }
-  function resumeOption(foot) {
+  function resumeOption() {
+    const recovery=node(book,"details","gResume");
+    node(recovery,"summary","","临时进度");
+    const foot=node(recovery,"div");
     let saved;
     try {
       saved=story.record.read();
-      if (!saved) return;
+      if (!saved) {recovery.remove();return;}
     } catch {
       node(foot,"small","","临时记录不可用，可从旧的回忆读档");
     }
@@ -241,7 +245,7 @@ export function gameMenu(data,dialog,story) {
       foot.prepend(resume,info);
     }
     button(foot,"放弃恢复",()=>message("临时记录","只删除临时进度，保留全部正式存档？",()=>{
-      try {story.record.discard();title();}
+      try {story.record.discard();memories();}
       catch {message("未能删除","记录已变化或浏览器拒绝了操作。");}
     },"确认放弃"));
   }
@@ -255,33 +259,20 @@ export function gameMenu(data,dialog,story) {
     fullscreenButton(full);
     return toggle;
   }
-  function titleControls(active) {
-    if (active) {
-      menuTools();
-      return node(dialog,"div","gTip");
-    }
-    const more=menuTools("更多",()=>{
-      shortcuts.hidden=!shortcuts.hidden;
-      more.setAttribute("aria-expanded",String(!shortcuts.hidden));
-    });
-    const shortcuts=node(dialog,"div","gShortcuts");
-    shortcuts.id="titleShortcuts";
-    shortcuts.hidden=true;
-    more.id="titleMore";
-    more.setAttribute("aria-controls",shortcuts.id);
-    more.setAttribute("aria-expanded","false");
-    return shortcuts;
-  }
-  function closeShortcuts() {
-    const panel=$("titleShortcuts");
+  function closeOptions() {
+    const panel=$("partyOptions");
     if (!panel || panel.hidden) return false;
     panel.hidden=true;
-    $("titleMore").setAttribute("aria-expanded","false");
+    $("partyOptionsToggle").setAttribute("aria-expanded","false");
     return true;
   }
-  document.addEventListener("pointerdown",event=>{
-    if (dialog.open && !event.target.closest("#titleShortcuts,#titleMore")) closeShortcuts();
+  dialog.addEventListener("pointerdown",event=>{
+    if (!event.target.closest("#partyOptions,#partyOptionsToggle")) closeOptions();
   });
+  function enter() {
+    if (!story.inCampaign()) title();
+    else if (dialog.open) close();
+  }
   function title() {
     field=null;demoTimer.run(false);
     testing=false;
@@ -312,7 +303,7 @@ export function gameMenu(data,dialog,story) {
     picture("ditu",0,0);
     const active=story.started();
     const choices=[
-      ["新的故事","xindegushi",152,0,"从片头开始序章",()=>begin(false)],
+      ["新的故事","xindegushi",152,0,"从片头开始序章",begin],
       ["旧的回忆","jiudehuiyi",416,0,"读取进度",()=>memories()],
       ["前尘忆梦","qianchenyimeng",59,175,"回看过场动画",()=>replay("gallery")],
       ["小游戏","babitongyou",585,179,"山洞的初体验 · 鉴定 · 滑雪",()=>replay("games")],
@@ -320,34 +311,15 @@ export function gameMenu(data,dialog,story) {
         "《仙剑奇侠传三》 · 上海软星\n听剑阁 · PAL3Web\n技术参考 · Pal3.Unity、PAL3patch\n原版资源来自本机安装的游戏。")],
       ["离开游戏","likaiyouxi",410,446,"返回听剑阁",leave]
     ];
-    const foot=titleControls(active);
-    const help=active && node(foot,"span","","永安当  ·  序章");
+    menuTools();
     const id=story.themeId();
-    if (id!=null && player.paused) {
+    if (!active && id!=null && player.paused && navigator.userActivation.isActive) {
       if (!theme.src) theme.src=assetURL("audio/"+id);
-      const play=()=>{player.pause();theme.play().catch(()=>{});};
-      const toggle=button(foot,"播放主题曲",()=>{
-        themeOff=!theme.paused;
-        if (themeOff) theme.pause();
-        else play();
-      });
-      theme.onplay=theme.onpause=()=>toggle.textContent=theme.paused?"播放主题曲":"暂停主题曲";
-      if (!theme.paused) theme.onplay();
-      else if (navigator.userActivation.isActive && !active && !themeOff) play();
+      theme.play().catch(()=>{});
     }
-    button(foot,"从卧房开始",()=>begin(true));
-    button(foot,"队伍菜单",()=>open(true));
-    if (active) button(foot,"继续本次剧情",close);
-    else if (location.hash==="#game") resumeOption(foot);
-    if (latestAuto()) button(foot,"继续自动存档",()=>{
-      const index=latestAuto();
-      memories(index);
-      if (index) requestSlot(index);
-    });
     for (const [label,key,x,y,hint,action] of choices) {
       const el=nativeButton(frame,label,action,titleRoot+"btn_"+key);
       place(el,x,y,...(x===59||x===585 ? [128,256] : [236,156]));
-      if (help) el.onmouseenter=el.onfocus=()=>help.textContent=label+"  ·  "+hint;
       el.title=hint;
     }
   }
@@ -397,7 +369,8 @@ export function gameMenu(data,dialog,story) {
     return rect(el,x,y,w,h);
   }
   function fit() {
-    const height=controls?.offsetHeight??0;
+    const bottomBar=controls?.classList.contains("gControls");
+    const height=bottomBar?controls.offsetHeight:0;
     const style=getComputedStyle(dialog);
     const [left,right,top,bottom]=[style.paddingLeft,style.paddingRight,style.paddingTop,style.paddingBottom].map(parseFloat);
     const w=dialog.clientWidth-left-right,h=dialog.clientHeight-top-bottom;
@@ -421,7 +394,7 @@ export function gameMenu(data,dialog,story) {
     }
     book.style.left=left+w/2+"px";
     book.style.top=center+"px";
-    if (controls) controls.style.top=center+300*scale+3+"px";
+    if (bottomBar) controls.style.top=center+300*scale+3+"px";
   }
   new ResizeObserver(()=>{if (book?.isConnected && dialog.open) fit();}).observe(dialog);
   function alignLeader() {
@@ -503,7 +476,8 @@ export function gameMenu(data,dialog,story) {
     book=node(dialog,"div","gBook");
     book.append(background);
     book.insertAdjacentHTML("beforeend",poisonFilters("menuPoison",menuTints));
-    controls=node(dialog,"div","gControls");
+    const campaign=!testing && location.hash==="#game";
+    controls=node(dialog,"div",campaign?"gPartyOptions":"gControls");
     if (testing && !field) {
       controls.id="menuTestBar";
       const toggle=menuTools("收起底栏",()=>{
@@ -520,7 +494,7 @@ export function gameMenu(data,dialog,story) {
       update();
     }
     const name=pages.find(([k])=>k===page)[1];
-    node(controls,"h2","",name);
+    if (!campaign) node(controls,"h2","",name);
     if (testing) {
       if (!field) button(controls,"四方四象枢",async()=>{
         try {await encamp(data,state,0);draw();}
@@ -543,8 +517,8 @@ export function gameMenu(data,dialog,story) {
     if (preview && !["sword","justicebook","system"].includes(page)) node(controls,"span","","图鉴预览");
     if (!testing && previewMenu() && (page==="justicebook" || page==="sword")) node(controls,"span","","仅供预览");
     if (testing) node(controls,"span","","菜单测试");
-    else button(controls,"主界面",title);
-    button(controls,fromTitle?"返回":"关闭",back);
+    else if (!campaign) button(controls,"主界面",title);
+    if (!campaign) button(controls,fromTitle?"返回":"关闭",back);
     const renderers={state:status,prop:goods,equip:goods,magic:magic,battle_array:formation,
       sword:sword,justicebook:journal,system:settings};
     renderers[page]();
@@ -553,6 +527,22 @@ export function gameMenu(data,dialog,story) {
     const readout=text(time(),674,22,78,18,"gCyan");
     clock=setInterval(()=>readout.textContent=time(),1000);
     if (!["state","prop","equip","magic"].includes(page)) pic(common+"frame_line",784,39,16,504);
+    if (campaign) {
+      // Keep page-specific actions reachable without adding a second toolbar
+      // under the original artwork. The native X and Escape close the book.
+      controls.id="partyOptions";
+      controls.hidden=true;
+      const label=page==="system"?"存档选项":page==="state"?"队伍操作":name+"操作";
+      const toggle=menuTools(controls.querySelector("button,select") && label,()=>{
+        controls.hidden=!controls.hidden;
+        toggle.setAttribute("aria-expanded",String(!controls.hidden));
+      });
+      if (toggle) {
+        toggle.id="partyOptionsToggle";
+        toggle.setAttribute("aria-controls",controls.id);
+        toggle.setAttribute("aria-expanded","false");
+      }
+    }
     toolbar();fit();
   }
   function members() {
@@ -1511,6 +1501,7 @@ export function gameMenu(data,dialog,story) {
     book=node(dialog,"div","gBook");
     controls=null;
     rect(sprite(book,titleRoot+"jdhy/background"),0,0,800,600);
+    if (location.hash==="#game") resumeOption();
     slotList();
     rect(button(book,"存档管理",manageSaves),536,550,162,42).className="gManageSaves";
     rect(nativeButton(book,"返回",back,titleRoot+"sub_exit"),744,536,56,64);
@@ -1693,6 +1684,11 @@ export function gameMenu(data,dialog,story) {
     slider("音乐",695,57,"bottom",player.volume,v=>{$("volume").value=v;$("volume").oninput();});
     slider("音效",739,136,"top",effectsVolume,setEffectsVolume);
     icon("离开游戏","system/exitgame",697,456,()=>savePrompt("真的要退出游戏吗？",()=>{
+      if (!testing && location.hash==="#game") {
+        close();
+        story.returnToStart();
+        return;
+      }
       if (field) close();
       if (!testing) story.finishRecording();
       $("gameTab").click();
@@ -1721,5 +1717,5 @@ export function gameMenu(data,dialog,story) {
     open(viaTitle);atSavePoint=savePoint;switchPage("system");
     if (load) change(1);
   }
-  return {open,title,openSlots,click:()=>sound("wa001"),test:scene=>open(false,true,scene)};
+  return {open,enter,title,openSlots,click:()=>sound("wa001"),test:scene=>open(false,true,scene)};
 }

@@ -1437,8 +1437,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     box.dataset.offset=vm.offset;
     const block=vm.programs[vm.script];
     $("chapter").textContent=busy ? block?.title || "永安当" : inRoom()?"永安当":world.info.title;
-    $("storyProgress").textContent=busy ? "SCE "+vm.script+" · "+(vm.offset ?? 0) :
-      "剧情进度 "+value+(vm.inventory.get(6306) ? " · 已取得紫砂壶" : "");
+    $("storyProgress").textContent=busy ? "SCE "+vm.script+" · "+(vm.offset ?? 0) : "剧情进度 "+value;
   }
   function fail(e) {
     status.textContent="剧情中断 · "+e.message;
@@ -3175,7 +3174,13 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (!extra.hidden && !extra.contains(e.target) && !options.contains(e.target)) showOptions(false);
   },true);
   extra.addEventListener("change",()=>showOptions(false));
-  $("storyReset").onclick=()=>{showOptions(false);finishRecording();preview().catch(fail);};
+  $("storyReset").onclick=()=>{showOptions(false);returnToStart();};
+  function returnToStart() {
+    finishRecording();
+    preview().then(()=>{
+      if (location.hash==="#game") menu.title();
+    }).catch(fail);
+  }
   $("beginStory").onclick=()=>start(false);
   $("beginRoom").onclick=()=>start(true);
   $("skipMovie").onclick=line.onclick=poem.onclick=()=>advance();
@@ -3531,7 +3536,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     return !recordError;
   });
   const session={
-    record,finishRecording,
+    record,finishRecording,returnToStart,inCampaign:()=>recording,
     validateSave,
     arcContext:{game,catalog,resources,layout:key=>api("arc/layout/"+key)},
     exploreDestination,
