@@ -21,7 +21,7 @@ import {positions,slots,stats,menuTestState,categories} from "./game-state.js";
 import {crystalId,swordId,swordSkill,swordStats,offering,matchesFace,runeProgress,previewPurification,purify} from "./magic-sword.js";
 import {previewModel,formationScene} from "./menu-model.js";
 import {writeSlot,playTimer,duration,inspectSlot,unchanged,SaveError,
-  slotGroups,groupOf,manualSlots,autoSlots,autoHistory,isAuto,slotName,slotIndex} from "./saves.js";
+  slotGroups,groupOf,manualSlots,autoSlots,autoHistory,isAuto,temporarySlot,isLoadOnly,slotName,slotIndex} from "./saves.js";
 import {saveManager} from "./save-manager.js";
 import {effectsVolume,setEffectsVolume} from "./story-sound.js";
 import {atEdge,menuScrollFeedback,scrollList,scrollWarning} from "./menu-scroll.js";
@@ -1404,12 +1404,12 @@ export function gameMenu(data,dialog,story) {
     book.inert=true;
     if (controls) controls.inert=true;
     alertBox=node(dialog,"div","gAlert gArchive");
-    saveManager(alertBox,testing,selected,validateSlot,dismiss,story.arcContext);
+    saveManager(alertBox,testing,selected===temporarySlot?null:selected,validateSlot,dismiss,story.arcContext);
   }
   function requestSlot(slot) {
     if (alertBox) return;
     const i=slot??selected;
-    if (isAuto(i) && !section) return;
+    if (isLoadOnly(i) && !section) return;
     let current;
     try {current=inspectSlot(testing,i,validateSlot);}
     catch {return savePrompt("请检查浏览器存储权限");}
@@ -1417,7 +1417,7 @@ export function gameMenu(data,dialog,story) {
     if (current.blocked && !(section && saved)) return savePrompt(current.blocked.message);
     if (section) {
       if (!saved) return savePrompt("空记录，“读取”失败");
-      return savePrompt(current.recovered?"原记录不可用，读取备份？":isAuto(i)?"读取"+slotName(i)+" · "+saved.scene.stage+"？":"您确定要“读取”此记录？",async()=>{
+      return savePrompt(current.recovered?"原记录不可用，读取备份？":isLoadOnly(i)?"读取"+slotName(i)+" · "+saved.scene.stage+"？":"您确定要“读取”此记录？",async()=>{
         unchanged(current);
         if (testing) {
           if (field && saved.scene?.explorer) {
@@ -1471,7 +1471,7 @@ export function gameMenu(data,dialog,story) {
     for (const [i,key] of ["system/save","system/load"].entries()) {
       const tab=icon(i?"读取进度":"储存进度",key,i?398:144,0,()=>{
         if (!i && !canSave()) return;
-        if (!i && isAuto(selected)) {selected=0;offset=0;}
+        if (!i && isLoadOnly(selected)) {selected=0;offset=0;}
         section=i;draw();
       },key+"1");
       tab.setAttribute("aria-pressed",String(section===i));
@@ -1504,7 +1504,7 @@ export function gameMenu(data,dialog,story) {
       slotGroups.forEach(({label},i)=>node(picker,"option","",label).value=i);
       picker.onchange=()=>{sound("wa001");jump(+picker.value);};
       next=button(steps,"下一组",()=>jump(group+1));
-      order=node(steps,"span","","自动存档 · 最新在上");
+      order=node(steps,"span","","临时存档＋5 个自动档");
       history=!testing && section && button(nav,"自动存档",()=>jump(group===-1?manualGroup:-1));
     }
     let group,manualGroup=0,indexes,last,autos;
@@ -1544,18 +1544,23 @@ export function gameMenu(data,dialog,story) {
     function highlight() {
       for (const row of rows.children) row.setAttribute("aria-pressed",String(slotIndex(row.dataset.index)===selected));
     }
+    // At the end of the list show the entire automatic group in one view.
+    const visibleRows=()=>indexes[offset]===temporarySlot?6:5;
     function populate() {
       cancelTap();
       rows.replaceChildren();
-      for (let n=0;n<5;n++) {
-        const i=indexes[offset+n],y=40+n*92;
-        const row=rect(button(rows,"",()=>{selected=i;highlight();}),11,y,609,92);
+      const count=visibleRows(),height=460/count,dy=(height-92)/2;
+      rows.classList.toggle("gCompactSaves",count===6);
+      for (let n=0;n<count;n++) {
+        const i=indexes[offset+n],y=40+n*height;
+        const row=rect(button(rows,"",()=>{selected=i;highlight();}),11,y,609,height);
         row.setAttribute("aria-label",slotName(i));
         row.className="gSaveRow";row.dataset.index=i;
         row.ondblclick=e=>{if (e.timeStamp-lastTouch>500) requestSlot(i);};
-        for (let j=0;j<3;j++) pic("system/note"+j,0,0,609,92,row);
-        rect(node(row,"span","gIndex",isAuto(i)?"自"+(autoSlots.indexOf(i)+1):i+1),26,34,36,22);
-        pic("system/"+(section?"dq":"cc"),61,14,29,64,row);
+        for (let j=0;j<3;j++) pic("system/note"+j,0,0,609,height,row);
+        if (i===temporarySlot) rect(node(row,"span","gIndex",slotName(i)),25,27+dy,38,38);
+        else rect(node(row,"span","gIndex",isAuto(i)?"自"+(autoSlots.indexOf(i)+1):i+1),26,34+dy,36,22);
+        pic("system/"+(section?"dq":"cc"),61,14+dy,29,64,row);
         let slot;
         try {
           slot=autos?.find(s=>s.index===i)??inspectSlot(testing,i,validateSlot);
@@ -1564,11 +1569,11 @@ export function gameMenu(data,dialog,story) {
         catch {rect(node(row,"span","gCyan","无法读取"),320,30,120,20);continue;}
         const {save,recovered}=slot;
         if (!save) continue;
-        save.state.party.forEach((id,j)=>pic("system/"+names[id],94+j*56,14,60,60,row).classList.add("gSaveFace"));
-        const info=rect(node(row,"span","gCyan gSave"),320,8,164,77);
+        save.state.party.forEach((id,j)=>pic("system/"+names[id],94+j*56,14+dy,60,60,row).classList.add("gSaveFace"));
+        const info=rect(node(row,"span","gCyan gSave"),320,8,164,height-16);
         const stage=(recovered?"[备份] ":"")+(save.scene?.stage??"菜单测试");
-        const stamp=isAuto(i) && save.savedAt?new Date(save.savedAt):null;
-        const timeLine=stamp?["保存",stamp.toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",
+        const stamp=isLoadOnly(i) && save.savedAt?new Date(save.savedAt):null;
+        const timeLine=isAuto(i) && stamp?["保存",stamp.toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",
           hour:"2-digit",minute:"2-digit",hour12:false})]:["时间",duration(save.ms)];
         for (const [key,value] of [timeLine,["金钱",save.state.money],["地点",stage]]) {
           const line=node(info,"span");
@@ -1576,8 +1581,10 @@ export function gameMenu(data,dialog,story) {
           line.append(String(value));
         }
         row.title=stamp?[stage,stamp.toLocaleString(),duration(save.ms)].join(" · "):stage;
-        const shot=rect(node(row,"img"),490,11,93,69);
-        shot.alt="";shot.src=save.shot;
+        if (save.shot) {
+          const shot=count===6?rect(node(row,"img"),496,8,80,60):rect(node(row,"img"),490,11,93,69);
+          shot.alt="";shot.src=save.shot;
+        }
       }
       highlight();
     }
@@ -1588,22 +1595,13 @@ export function gameMenu(data,dialog,story) {
     const thumb=pic(common+"scroll/scrollbar0",633,69,null,null,list);
     const arrows=[];
     function jump(dest,initial=false) {
-      if (!grouped) {
-        indexes=manualSlots;
-        if (section) {
-          try {autos=autoHistory(validateSlot);} catch {autos=null;}
-          indexes=manualSlots.concat(autos?.map(s=>s.index)??autoSlots);
-        }
-      } else {
+      const withAutos=!testing && section && (!grouped || dest===-1);
+      autos=null;
+      indexes=manualSlots;
+      if (grouped) {
         group=dest;
-        autos=null;
-        if (group===-1) {
-          try {
-            autos=autoHistory(validateSlot);
-            indexes=autos.map(s=>s.index);
-          }
-          catch {indexes=autoSlots;}
-        } else {
+        if (group===-1) indexes=[];
+        else {
           manualGroup=group;
           indexes=slotGroups[group].indexes;
         }
@@ -1614,7 +1612,11 @@ export function gameMenu(data,dialog,story) {
         picker.value=manualGroup;
         if (history) history.textContent=group<0?"手动存档":"自动存档";
       }
-      last=indexes.length-5;
+      if (withAutos) {
+        try {autos=autoHistory(validateSlot);} catch {autos=null;}
+        indexes=indexes.concat(temporarySlot,autos?.map(s=>s.index)??autoSlots);
+      }
+      last=indexes.length-(withAutos?6:5);
       range.max=last;
       for (const el of [track,range,thumb,...arrows]) el.hidden=!last;
       if (!initial) {selected=indexes[0];offset=0;}
@@ -1624,7 +1626,7 @@ export function gameMenu(data,dialog,story) {
     function scroll(next) {
       offset=next;range.value=next;
       thumb.style.top=69+offset/(last||1)*402+"px";
-      if (selected!=null) selected=indexes[Math.max(offset,Math.min(offset+4,indexes.indexOf(selected)))];
+      if (selected!=null) selected=indexes[Math.max(offset,Math.min(offset+visibleRows()-1,indexes.indexOf(selected)))];
       populate();
     }
     range.oninput=()=>scroll(+range.value);
@@ -1634,7 +1636,7 @@ export function gameMenu(data,dialog,story) {
       arrow.dataset.sound="silent";
       arrows.push(arrow);
     }
-    jump(isAuto(selected)?-1:groupOf(selected??0),true);
+    jump(isLoadOnly(selected)?-1:groupOf(selected??0),true);
   }
   function systemControls() {
     pic("system/musictext",684,366);pic("system/musiceffecttext",728,102);

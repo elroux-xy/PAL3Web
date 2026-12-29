@@ -5,9 +5,13 @@ import {GameState,storyModels} from "./game-state.js";
 export const slotCount=99;
 export const manualSlots=Array.from({length:slotCount},(_,i)=>i);
 export const autoSlots=["auto","auto2","auto3","auto4","auto5"];
+// The temporary row is load-only. Keep it out of rotation and file transfers.
+export const temporarySlot="temporary";
+const temporaryKey="pal3.resume.story.v1";
 export const isAuto=i=>autoSlots.includes(i);
-export const slotName=i=>isAuto(i)?"自动存档 "+(autoSlots.indexOf(i)+1):"存档 "+(i+1);
-export const slotIndex=value=>isAuto(value)?value:Number(value);
+export const isLoadOnly=i=>i===temporarySlot || isAuto(i);
+export const slotName=i=>i===temporarySlot?"临时存档":isAuto(i)?"自动存档 "+(autoSlots.indexOf(i)+1):"存档 "+(i+1);
+export const slotIndex=value=>isLoadOnly(value)?value:Number(value);
 export const groupOf=i=>Math.floor((i+1)/10);
 export const slotGroups=Array.from({length:10},(_,n)=>{
   const indexes=manualSlots.filter(i=>groupOf(i)===n);
@@ -186,7 +190,7 @@ function validateExplorer(r) {
   for (const map of [r.stages,r.events]) check(map==null || map instanceof Map);
   check(r.monsters==null || Array.isArray(r.monsters) && r.monsters.every(m=>vector(m?.position)));
 }
-function decode(demo,raw,validate) {
+function decode(demo,raw,validate,temporary=false) {
   const record=parse(raw);
   check(object(record));
   if (Object.hasOwn(record,"version")) {
@@ -198,7 +202,9 @@ function decode(demo,raw,validate) {
   }
   const save=revive(record);
   check(Number.isFinite(save.ms) && save.ms>=0);
-  check(typeof save.shot==="string" &&
+  if (temporary) check(!demo && save.version===version && save.state?.journey===true);
+  // Earlier temporary records used the same envelope without a thumbnail.
+  if (!temporary || save.shot!==null) check(typeof save.shot==="string" &&
     save.shot.length<256000 && /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/.test(save.shot));
   check(demo?!save.scene?.cast:typeof save.scene?.code==="string");
   check(save.scene==null || object(save.scene) && (save.scene.stage==null || typeof save.scene.stage==="string"));
@@ -210,6 +216,7 @@ function decode(demo,raw,validate) {
 
 // Keep both exact strings for a comparison after confirmation (also across tabs).
 function snapshot(demo,index) {
+  if (!demo && index===temporarySlot) return [localStorage.getItem(temporaryKey),null];
   check(manualSlots.includes(index) || !demo && isAuto(index),"无效的存档位置");
   return [key(demo,index),backupKey(demo,index)].map(k=>localStorage.getItem(k));
 }
@@ -221,7 +228,7 @@ export function inspectSlot(demo,index,validate) {
   const raw=snapshot(demo,index),errors=[];
   const [primary,backup]=raw.map((v,i)=>{
     if (v===null) return null;
-    try {return decode(demo,v,validate);}
+    try {return decode(demo,v,validate,index===temporarySlot);}
     catch (e) {errors[i]=e instanceof SaveError?e:new SaveError("记录损坏，场景无效");return null;}
   });
   const recovered=!primary && !!backup;
@@ -242,6 +249,7 @@ export function storeSaves(changes,validate) {
   const writes=[];
   for (const {slot,save} of changes) {
     const {demo,index,raw}=slot;
+    check(index!==temporarySlot,"临时存档不能手动覆盖");
     if (slot.blocked) throw slot.blocked;
     const next=encode(demo,save);
     decode(demo,next,validate);
@@ -292,11 +300,35 @@ function rotateAuto(save,validate) {
   storeSaves(changes,validate);
 }
 
-export function writeSlot(demo,index,state,scene,ms,background,validate,slot) {
+function captureSave(state,scene,ms,background) {
   const image=document.createElement("canvas");
   image.width=144;image.height=108;
   image.getContext("2d").drawImage(background,0,0,144,108);
-  const save={state,scene,ms,shot:image.toDataURL("image/jpeg",.72)};
+  return {state,scene,ms,shot:image.toDataURL("image/jpeg",.72)};
+}
+
+// Keep one atomic checkpoint across reloads and returns to the title. Never
+// overwrite a different tab's progress or a newer client's save format.
+export function temporaryWriter(validate) {
+  let previous;
+  try {
+    const slot=inspectSlot(false,temporarySlot,validate);
+    if (slot.blocked instanceof VersionError) return ()=>{throw slot.blocked;};
+    previous=slot.raw[0];
+  } catch {
+    return ()=>{throw new SaveError("请检查浏览器存储权限");};
+  }
+  return (state,scene,ms,background)=>{
+    const raw=encode(false,captureSave(state,scene,ms,background));
+    decode(false,raw,validate,true);
+    check(localStorage.getItem(temporaryKey)===previous,"其他窗口已更新临时存档");
+    localStorage.setItem(temporaryKey,raw);
+    previous=raw;
+  };
+}
+
+export function writeSlot(demo,index,state,scene,ms,background,validate,slot) {
+  const save=captureSave(state,scene,ms,background);
   if (!demo && index==="auto" && !slot) return rotateAuto(save,validate);
   storeSaves([{slot:slot??inspectSlot(demo,index,validate),save}],validate);
 }
