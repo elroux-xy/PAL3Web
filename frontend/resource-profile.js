@@ -7,7 +7,7 @@ export const compact=matchMedia("(pointer:coarse)").matches || navigator.deviceM
 export let packages=[];
 export const outfitKeys={104:"xuejianOutfit",105:"blueOutfit",106:"redOutfit",107:"zixuanOutfit"};
 export const outfitLabels={casual:"常服",swim:"泳装"};
-export const outfitStyles={104:["casual"],105:["casual","swim"],106:["casual"],107:["casual"]};
+export const outfitStyles={104:["casual"],105:["casual","swim"],106:["casual","swim"],107:["casual"]};
 const outfits=new Map();
 export function activeOutfit(role) {return outfits.get(role);}
 export function casualEnabled(role) {return activeOutfit(role)==="casual";}

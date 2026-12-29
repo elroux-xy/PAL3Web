@@ -298,7 +298,7 @@ function partyPose(root,meshes,motion,files,key,groups) {
         if (mesh.geometry!==geometry) restore();
         return;
       }
-      if(index===bodyIndex && casual.apply(mesh,clip,code,motion.tick,group)) {
+      if(index===bodyIndex && casual.apply(mesh,clip,code,motion.tick,group,index)) {
         mesh.scale.setScalar(1/63.5);
         mesh.frustumCulled=false;
         return;

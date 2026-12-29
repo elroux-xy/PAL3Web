@@ -9,6 +9,7 @@ import * as redMotion from "./casual-red.js";
 import * as zixuanMotion from "./casual-zixuan.js";
 import {studio} from "./hd-light.js";
 const motions={"104":xuejianMotion,"105":blueMotion,"106":redMotion,"107":zixuanMotion};
+const swims={"105":swimMotion,"106":swimMotion};
 // Companions, props and untextured helpers keep their own motion tracks.
 export function casualBodyIndex(role,clip,code,groups) {
   if(!motions[role]?.supportsCasual(clip,code)) return -1;
@@ -20,7 +21,7 @@ export function casualBodyIndex(role,clip,code,groups) {
 // The viewer owns a cancellable library. Field actors share one per form
 // for this page, including the two embedded maps and immutable idle keys.
 export async function loadCasual(role,url,signal,style="casual") {
-  const motion=style==="swim"?swimMotion:motions[role];
+  const motion=style==="swim"?swims[role]:motions[role];
   const asset=await idleAsset(role,signal,url);
   motion.checkCasualMesh(asset.geometry);
   const [atlas,surface]=await Promise.all([asset.embeddedMap(0),asset.embeddedMap(1)]);
@@ -68,7 +69,7 @@ export async function loadCasual(role,url,signal,style="casual") {
     // stencils. Each writes into this actor's own geometry.
     const gaits=field && style==="swim" ? new WeakMap() : null;
     let current,sample,from,lastTick;
-    function pose(clip,code,tick,sourceGroup,blend=1) {
+    function pose(clip,code,tick,sourceGroup,sourceIndex=0,blend=1) {
       // Respect the scene's distance budget and the script's held poses.
       if(current===clip && tick===lastTick && !from && blend===1) return;
       lastTick=tick;
@@ -82,10 +83,12 @@ export async function loadCasual(role,url,signal,style="casual") {
             motion.breathe?.(geometry,t/clip.timeline.at(-1));
           };
         } else if(!sample) {
+          if(!motion.casualMotion) throw Error("该外观只支持待机预览");
           // Bind from C01 even after a held or fallen pose. The swim head
-          // needs the original triangles and UV seams alongside the track.
+          // needs the same group for welding, sampling and UVs. Red's
+          // Z5023 and Z5024 put prop groups before the character.
           asset.sample(0,geometry);
-          const input=style==="swim" && sourceGroup ? {...clip,sourceGroup} : clip;
+          const input=style==="swim" && sourceGroup ? {...clip,sourceGroup,sourceIndex} : clip;
           sample=motion.casualMotion(geometry,input,code,field);
           if(code==="c02" || code==="c03") gaits?.set(clip,sample);
         }
@@ -121,7 +124,7 @@ export function fieldCasual(role,shade) {
   if(!libraries.has(url)) libraries.set(url,{});
   const entry=libraries.get(url);
   let actor,activeClip;
-  function apply(mesh,clip,code,tick,sourceGroup,blend) {
+  function apply(mesh,clip,code,tick,sourceGroup,sourceIndex,blend) {
     if(!motions[role].supportsCasual(clip,code)) return false;
     if(style==="swim" && code!=="c01" && !sourceGroup?.uv) return false;
     if(!entry.library) {
@@ -132,7 +135,7 @@ export function fieldCasual(role,shade) {
     actor??=entry.library.create(shade,true);
     // A scripted fade temporarily owns a copy of the previous material.
     if(mesh.geometry!==actor.geometry && mesh.material.uniforms?.actorOpacity) return true;
-    actor.pose(clip,code,tick,sourceGroup,blend);
+    actor.pose(clip,code,tick,sourceGroup,sourceIndex,blend);
     activeClip=clip;
     if(mesh.geometry!==actor.geometry) {
       mesh.geometry=actor.geometry;

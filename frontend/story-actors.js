@@ -195,7 +195,7 @@ export async function actorFactory(api,data,equipped) {
           const hdBody=hd===true && outfit(mesh,clip,i,role,material.name,layouts);
           return {sample:attr.array,update(tick){
             attr.needsUpdate=true;
-            if(hdBody && i===bodyIndex && root.visible && root.parent && casual.apply(mesh,clip,code,tick,part)) return;
+            if(hdBody && i===bodyIndex && root.visible && root.parent && casual.apply(mesh,clip,code,tick,part,i)) return;
             if(hdBody) hdBody.update(true);
           }};
         });

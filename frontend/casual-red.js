@@ -47,7 +47,7 @@ export function checkCasualMesh(geometry) {
 
 // IDs follow the 105/C04 layout. Match the original rings before UV
 // splitting. The two larger layouts insert vertices at different seams.
-function landmarks(track,key,code) {
+export function landmarks(track,key,code) {
   const offset=key*track.stride+2;
   const size=layouts.get(code);
   function index(i) {
@@ -295,6 +295,17 @@ function jumpSleeve(limb,at,root,body,air,draw) {
     p.sub(waist).applyQuaternion(body).add(root);
     n.applyQuaternion(q).applyQuaternion(lift).applyQuaternion(body);
   });
+}
+
+// Both sleeves close in front of the chest, then fan apart twice.
+// Use the original wrist's lateral excursion to time the two waves.
+// Aim the exposed hands past the cuff without crossing the fingers.
+export function wave(side,elbow,wrist) {
+  const high=smoothstep(wrist.y,757,980);
+  const open=smoothstep(side*wrist.x,65,side<0?230:154);
+  const spread=side*(.29+1.4*open);
+  elbow.set(side*216,882+38*high,24+121*high);
+  wrist.set(side*(246-168*high)+spread*116*high,680+368*high,92+141*high);
 }
 
 // Original MV3 cuffs end well beyond the hand. Fit the short jacket

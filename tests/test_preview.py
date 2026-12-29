@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from pal3.assets import resource_packs
+from pal3.assets import model_bundle, resource_packs
 
 import server
 
@@ -77,6 +77,31 @@ class PreviewTests(unittest.TestCase):
                 route = "hd-file/hd-characters/character/102"
                 self.assertEqual(rows[0]["assets"], {"character/102": route})
                 self.assertEqual(set(files), {route, route + "/atlas", route + "/surface"})
+
+    def test_outfit_versions(self):
+        # Exercise manifest selection without distributing any model data.
+        legacy = {("104", "casual"), ("105", "casual"), ("106", "casual")}
+        red, blue = ("106", "swim"), ("105", "swim")
+        self.assertEqual(model_bundle.V2, legacy)
+        self.assertEqual(model_bundle.OUTFITS[red], "casual-characters/longkui-red-swim.glb")
+        with TemporaryDirectory() as tmp, patch.object(model_bundle.versions, "stamp", return_value=()), \
+                patch.object(model_bundle, "file_hash", return_value="0" * 64):
+            root = Path(tmp)
+            path = root / model_bundle.MANIFEST
+            path.parent.mkdir()
+            for version, keys in ((2, legacy), (3, {red}), (3, {blue}), (3, legacy | {red, blue})):
+                with self.subTest(version=version, keys=keys):
+                    data = dict(id="hd-characters", game="PAL3", formatVersion=1, bundleVersion=version,
+                                version=f"{version}.0.0", assets=model_bundle.ASSETS,
+                                sha256=dict.fromkeys(model_bundle.members(keys), "0" * 64))
+                    if version == 3:
+                        data["outfits"] = model_bundle.outfit_manifest(keys)
+                    path.write_text(json.dumps(data))
+                    self.assertEqual(model_bundle.read_manifest(root)[1], keys)
+            data["outfits"]["106"]["swim"] = model_bundle.OUTFITS[blue]
+            path.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                model_bundle.read_manifest(root)
 
     def test_models_are_optional(self):
         with patch.object(server, "HD_FILES", {}):
