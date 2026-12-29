@@ -85,6 +85,8 @@ button.gRow:hover,.gRow.current{background:linear-gradient(90deg,#fffbd1ae,#c6ff
 .gSaveRow[aria-pressed=true]>.gArt:nth-child(3){opacity:1}
 .gSaveRow .gIndex{color:#bffffb;text-align:center}
 .gSaveRow[aria-pressed=true] .gIndex{color:#122932}
+.gSaveRow[data-index=temporary] .gIndex{display:grid;place-items:center;box-sizing:border-box;background:#113638;border:1px solid #d0b97e;border-radius:5px;font-size:15px;line-height:16px;color:#fff2bd}
+.gCompactSaves .gSave{translate:none;line-height:20px}
 .gSlotList [hidden]{display:none}
 .gSlotNav,.gSlotSteps{display:flex;align-items:stretch;gap:4px;white-space:nowrap}
 .gSlotSteps{position:relative;flex:auto}

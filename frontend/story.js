@@ -47,7 +47,7 @@ import {nightStealth,clothes,goalRect} from "./stealth.js";
 import {reactionTimer,dialoguePages} from "./timed-dialogue.js";
 import {spellEffects,fieldParticles} from "./combat-spells.js";
 import {GameState} from "./game-state.js";
-import {playTimer,writeSlot,SaveError,validateStorySave} from "./saves.js";
+import {playTimer,writeSlot,temporaryWriter,SaveError,validateStorySave} from "./saves.js";
 import {gameMenu} from "./game-menu.js";
 import {ground,travel,TILE} from "./navigation.js";
 import {correctEdge,recoverPlayer,unavailable} from "./player-recovery.js";
@@ -290,9 +290,13 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     inventoryNotice(id,count);
   };
   for (const [id,a] of actors) if (id!==5) contactShadow(a.root);
-  // A running campaign keeps its own media element and playhead across site navigation.
-  function usePlayer() {
+  // Keep the same player and checkpoint deadline while a campaign is parked.
+  function beginSession(ms=0) {
     campaign=location.hash==="#game";
+    if (campaign) {
+      writeTemporary=temporaryWriter(validateSave);
+      nextTemporary=ms+temporaryInterval;
+    }
     audio=campaign?gameMusic:$("audio");
     sounds.setMaster(audio);
     visibility();
@@ -2860,6 +2864,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   function reset() {
     campaign=false;$("storyTools").hidden=true;
+    writeTemporary=null;
     fieldFx?.dispose();fieldFx=null;fxTarget=null;
     worldTurn.set(0,0,0);
     canvas.style.filter="";
@@ -2932,7 +2937,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   async function rehearse() {
     if (location.hash!=="#story") return;
-    reset();usePlayer();
+    reset();beginSession();
     const owner=vm,entry=practice=rehearsals[Number(sideSelect.value)];
     prepareRehearsal(state,entry,game);
     started=busy=true;
@@ -2978,7 +2983,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   $("sideBack").onclick=()=>preview().catch(fail);
   function start(shortcut) {
     if (started) return;
-    usePlayer();
+    beginSession();
     if (campaign) state.beginJourney(game);
     skipIntro=shortcut;
     pauseEffect(audio);
@@ -3392,6 +3397,24 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (!activity) playback();
   }
   let last=0,autoPending=false;
+  const temporaryInterval=15000;
+  let nextTemporary,writeTemporary;
+  function captureTemporary() {
+    const ms=timer.read();
+    if (ms<nextTemporary || !state.journey || practice || jumping || standingOn || jobs.size ||
+        waitLine || feedback.loading || items?.focus || stealth.active || !player.root.visible ||
+        restoringScene || player.action==="z05" || atlas.open || !$("fieldPanel").hidden ||
+        document.querySelector("dialog[open]")) return;
+    nextTemporary=ms+temporaryInterval;
+    try {
+      const scene=session.checkpoint();
+      if (!scene) return;
+      writeTemporary(state,scene,ms,canvas);
+      if (status.textContent.startsWith("临时存档失败")) status.textContent="";
+    } catch (error) {
+      status.textContent="临时存档失败，"+(error instanceof SaveError?error.message:"请检查浏览器存储空间");
+    }
+  }
   watchRenderer(renderer,()=>{resize();render();});
   document.addEventListener("pal3activity",()=>{
     if (!suspended) resize();
@@ -3492,6 +3515,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
           status.textContent="自动存档失败，"+(error instanceof SaveError?error.message:"请检查浏览器存储空间");
         }
       }
+      if (writeTemporary && !offPage()) captureTemporary();
       const tile=grid(layer,player.root.position);
       hud.update(state,playerRole(),world.info,layer,player.root,shot.yaw,dt,
         camera,maze?.lotusAt()?.params[1] || jumpAreas().some(r=>inside(r,...tile)));
@@ -3589,7 +3613,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       const scene=save.scene;
       validateSave(save);
       reset();
-      usePlayer();
+      beginSession(save.ms);
       state=save.state;
       actors.get(2).setLongkuiMode(state.longkuiMode??0);
       if (state.journey) state.beginJourney(game);
