@@ -47,7 +47,7 @@ import {nightStealth,clothes,goalRect} from "./stealth.js";
 import {reactionTimer,dialoguePages} from "./timed-dialogue.js";
 import {spellEffects,fieldParticles} from "./combat-spells.js";
 import {GameState} from "./game-state.js";
-import {playTimer,writeSlot,temporaryWriter,SaveError,validateStorySave} from "./saves.js";
+import {playTimer,writeSlot,temporaryWriter,SaveError,RestoreError,validateStorySave} from "./saves.js";
 import {gameMenu} from "./game-menu.js";
 import {ground,travel,TILE} from "./navigation.js";
 import {correctEdge,recoverPlayer,unavailable} from "./player-recovery.js";
@@ -230,8 +230,9 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   const sounds=storySounds(audio),jobs=new Set();
   const feedback=fieldFeedback(game,box);
   // On the return visit the bedroom needs the dormant SCN sword (actor 12).
-  const journeyInfo=info=>({...info,journey:stealth.active || !["YN09A","YN09"].includes(info.code) ||
-    info.code==="YN09A" && state.globals.get(32768)>=10900});
+  const journeyInfo=(info,party=state,sneaking=stealth.active)=>({...info,
+    journey:sneaking || !["YN09A","YN09"].includes(info.code) ||
+    info.code==="YN09A" && party.globals.get(32768)>=10900});
   const adjacent=adjacentScenes(api,catalog,info=>
     resources.maps[(info.city+"_"+info.code).toLowerCase()] && journeyInfo(info));
   const canApproach=exit=>entries.some(t=>t.id===exit.id && (inRoom() || allowed(t)));
@@ -534,37 +535,49 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       }
     });
   }
-  async function load(city,name,restoring=false) {
+  async function load(city,name) {
     atlas.close(false);
     firstBattle.cancel();preparedWorld=null;
     const token=++serial;
     refreshReads();
     // Retail Q01/312 requests DA. PAL3 only ships D, with a valid landing at (107,40).
     if (city.toLowerCase()==="q01" && name.toLowerCase()==="da" && !resources.maps.q01_da) name="d";
-    const scene=catalog.find(s=>s.city===city.toUpperCase() && s.code===name.toUpperCase());
-    const nextKey=city.toLowerCase()+"_"+name.toLowerCase();
-    if (!scene || !resources.maps[nextKey]) throw Error("未开放的场景 "+nextKey);
-    // The dream reuses the Sword Grave map, including its original navigation.
-    const info=nextKey==="m24_6" && [110600,110800].includes(stage()) ?
-      {...scene,title:"回魂仙梦",label:"姜国"} : scene;
     const active=()=>token===serial;
-    status.textContent="正在进入"+info.title+" · "+info.label+"…";
     feedback.progress(0);
     try {
-      await enterWorld(info,nextKey,city,name,active,restoring);
+      const prepared=await prepareWorld(city,name,active);
+      await enterWorld(prepared,city,name,active,false);
     } finally {
-      if (active() && !restoring) {
+      if (active()) {
         feedback.progress(1);
         requestAnimationFrame(()=>{if (active()) feedback.progress(null);});
       }
     }
   }
-  async function enterWorld(info,nextKey,city,name,active,restoring) {
+  async function prepareWorld(city,name,active,save) {
+    const scene=catalog.find(s=>s.city===city.toUpperCase() && s.code===name.toUpperCase());
+    const nextKey=city.toLowerCase()+"_"+name.toLowerCase();
+    if (!scene || !resources.maps[nextKey]) throw Error("未开放的场景 "+nextKey);
+    // The dream reuses the Sword Grave map, including its original navigation.
+    const progress=save?save.state.globals.get(32768):stage();
+    const info=nextKey==="m24_6" && [110600,110800].includes(progress) ?
+      {...scene,title:"回魂仙梦",label:"姜国"} : scene;
+    if (!save) status.textContent="正在进入"+info.title+" · "+info.label+"…";
+    const target=save?journeyInfo(info,save.state,["q01","q09"].includes(city) &&
+      Number.isFinite(save.scene.stealth)):journeyInfo(info);
     // Only the explorer draws terrain previews. Keep the story canvas
     // covered through landing, actor setup and the scene entry script.
-    const next=await loadWorld(adjacent.load,journeyInfo(info),active,
+    const next=await loadWorld(adjacent.load,target,active,
       (_,value)=>{if (active()) feedback.progress(value);});
-    if (next && info.maze) next.flightLanding=await mazeLanding(game.flight.regions,info);
+    try {
+      if (next && info.maze) next.flightLanding=await mazeLanding(game.flight.regions,info);
+      return {next,info,nextKey};
+    } catch (e) {
+      next?.dispose();
+      throw e;
+    }
+  }
+  async function enterWorld({next,info,nextKey},city,name,active,restoring) {
     if (!active()) {next?.dispose();return;}
     worldTurn.set(0,0,0);
     port=(nextKey==="q03_q03" || nextKey==="m06_1") && (voyage?.docking || vm.scope==="q17") ||
@@ -3619,27 +3632,46 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         cast:[...actors].map(([id,a])=>({id,position:a.root.position.toArray(),
           level:a.root.userData.level,yaw:a.root.rotation.y,visible:a.root.visible,action:a.action,auto:a.auto,talk:a.root.userData.talk}))};
     },
-    async restore(save) {
+    async restore(save,recheck,rollback=false) {
       const scene=save.scene;
       validateSave(save);
-      reset();
-      beginSession(save.ms);
-      state=save.state;
-      actors.get(2).setLongkuiMode(state.longkuiMode??0);
-      if (state.journey) state.beginJourney(game);
-      restoreFlight(state,game.flight.events);
-      vm=storyMachine();
-      Object.assign(vm,{locals:scene.locals,script:scene.script,offset:scene.offset});
-      if (["q01","q09"].includes(scene.city)) stealth.reset(scene.stealth);
-      started=busy=true;
-      intro.hidden=true;
+      const city=scene.city??"q01";
+      let token=serial,prepared,previous,switched=false;
+      const active=()=>token===serial;
       feedback.loadingHost(dialog);
       feedback.progress(0);
       try {
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-        await load(scene.city??"q01",scene.code,true);
+        // Keep the live world until resources, save-specific data and both
+        // slot revisions are ready. A failed request is not a bad save.
+        prepared=await prepareWorld(city,scene.code,active,save);
+        if (!active() || !prepared.next?.layers.length) throw Error("场景加载未完成");
+        if (!prepared.next.layers[scene.level??0]) throw new RestoreError("存档的导航层不存在");
+        if (scene.cast.some(a=>a.action!=null && typeof a.action!=="string"))
+          throw new RestoreError("存档的角色动作无效");
+        if (save.state.members.some(m=>m.equipment.some(id=>id && !game.items[id])))
+          throw new RestoreError("存档的装备编号无效");
+        if (save.state.journey) save.state.beginJourney(game);
+        restoreFlight(save.state,game.flight.events);
+        recheck?.();
+        const checkpoint=!rollback && session.checkpoint();
+        if (checkpoint) previous={scene:structuredClone(checkpoint),state,ms:timer.read(),
+          writeTemporary,nextTemporary,autoPending};
+        switched=true;
+        reset();
+        token=serial;
+        beginSession(save.ms);
+        state=save.state;
+        actors.get(2).setLongkuiMode(state.longkuiMode??0);
+        vm=storyMachine();
+        Object.assign(vm,{locals:scene.locals,script:scene.script,offset:scene.offset});
+        if (["q01","q09"].includes(scene.city)) stealth.reset(scene.stealth);
+        started=busy=true;
+        intro.hidden=true;
+        feedback.progress(.95);
+        await enterWorld(prepared,city,scene.code,active,true);
         if (stage()===110800) dispatch(141,[1]);
-        layer=world.layers[scene.level??0]??world.layers[0];
+        layer=world.layers[scene.level??0];
         if (scene.snow!=null) await showSnow(scene.snow,true);
         for (const [id,visible] of scene.arcHeld??[]) {
           const n=npc(id);
@@ -3711,7 +3743,16 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         feedback.progress(1);
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       } catch(error) {
-        await preview();throw error;
+        if (prepared?.next && prepared.next!==world) prepared.next.dispose();
+        if (switched && active()) {
+          // A late entry-script error can occur after the old scene was disposed.
+          // Rebuild its in-memory checkpoint once, without touching any slot.
+          if (previous) {
+            await session.restore(previous,null,true);
+            ({writeTemporary,nextTemporary,autoPending}=previous);
+          } else await preview();
+        }
+        throw error;
       } finally {
         feedback.progress(null);
         feedback.loadingHost(box);

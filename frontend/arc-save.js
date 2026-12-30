@@ -47,9 +47,16 @@ function readMember(block,role,game,state) {
   member.levels=level-game.heroes[role].level;
   member.progress=Math.max(0,block.int(0x2e4)-game.experience[level]);
   member.equipment=slots.map((slot,i)=>{
-    const id=block.int(0x354+(i+5)%6*12);
-    if ([0,-1,65535].includes(id) || (role && id===6603)) return null;
-    require(game.items[id]?.kind===slot[0],"无法识别装备 "+id);
+    const offset=0x354+(i+5)%6*12,id=block.int(offset);
+    if ([0,-1,65535].includes(id) || (role && i===0 && id===6603)) return null;
+    const item=game.items[id];
+    require(item?.kind===slot[0],"ARC 装备栏类型不符 "+id);
+    if (!item.roles.includes(role)) {
+      // Some retail editors leave a zero-count reference on the wrong
+      // actor. The inventory already owns this copy. Never add another.
+      require(block.int(offset+4)===0 && state.inventory.has(id),"ARC 角色无法装备 "+id);
+      return null;
+    }
     return id;
   });
   // Track permanent adjustments separately from gear, so changing gear still works.
@@ -78,6 +85,13 @@ function readParty(players,locale,game,state) {
   require(leader<5,"无法识别当前操控角色");
   state.party=[];
   state.formation.clear();
+  const count=players.count(0x1ba5,12);
+  let p=0x1ba9;
+  for (let i=0;i<count;i++,p+=12) {
+    const id=players.int(p),quantity=players.int(p+4);
+    require(game.items[id] && quantity>0 && !state.inventory.has(id),"物品记录无效 "+id);
+    state.inventory.set(id,quantity);
+  }
   for (let i=0;i<6;i++) state.favor[i]=players.int(8+i*4)-20;
   for (let role=0;role<5;role++) {
     const record=players.part(0x20+role*actorSize,actorSize);
@@ -109,13 +123,6 @@ function readParty(players,locale,game,state) {
       if (players.byte(0x20+0x2ac+27+i)) state.effects.set(id,remaining*1000);
     });
     if (locale.byte(0x170)) state.effects.set(6405,remaining*1000);
-  }
-  const count=players.count(0x1ba5,12);
-  let p=0x1ba9;
-  for (let i=0;i<count;i++,p+=12) {
-    const id=players.int(p),quantity=players.int(p+4);
-    require(game.items[id] && quantity>0 && !state.inventory.has(id),"物品记录无效 "+id);
-    state.inventory.set(id,quantity);
   }
   state.collectedCorpses=carriedCorpses(state.inventory);
   require(p+8<=players.byteLength);

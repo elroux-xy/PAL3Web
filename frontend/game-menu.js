@@ -21,7 +21,7 @@ import {art,node,button,place,imageButton,question,decorateFrame} from "./native
 import {positions,slots,stats,menuTestState,categories} from "./game-state.js";
 import {crystalId,swordId,swordSkill,swordStats,offering,matchesFace,runeProgress,previewPurification,purify} from "./magic-sword.js";
 import {previewModel,formationScene} from "./menu-model.js";
-import {writeSlot,playTimer,duration,inspectSlot,unchanged,SaveError,
+import {writeSlot,playTimer,duration,inspectSlot,unchanged,SaveError,RestoreError,recordRestore,
   slotGroups,groupOf,manualSlots,autoSlots,autoHistory,isAuto,temporarySlot,isLoadOnly,slotName,slotIndex} from "./saves.js";
 import {saveManager} from "./save-manager.js";
 import {effectsVolume,setEffectsVolume} from "./story-sound.js";
@@ -1457,7 +1457,7 @@ export function gameMenu(data,dialog,story) {
       button(links,"偷取 · "+data.items[m.steal.item].name,()=>turn(7,m.steal.item));
   }
 
-  function savePrompt(message,action) {
+  function savePrompt(message,action,refreshIndex) {
     sound("wa003");
     book.inert=true;
     if (controls) controls.inert=true;
@@ -1470,9 +1470,12 @@ export function gameMenu(data,dialog,story) {
       box.ariaBusy="true";panel.inert=true;
       try {await action();if (box===alertBox) dismiss();}
       catch (e) {
+        if (box!==alertBox) return;
+        if (refreshIndex!=null) box.dataset.changed=String(refreshIndex);
         dismiss();savePrompt(e instanceof SaveError?e.message:section?"读取失败，请检查存档或场景资源":"保存失败，请检查浏览器存储空间");
       }
     },action?dismiss:null);
+    return panel;
   }
   function validateSlot(save) {
     if (!testing) story.validateSave(save);
@@ -1484,18 +1487,34 @@ export function gameMenu(data,dialog,story) {
     alertBox=node(dialog,"div","gAlert gArchive");
     saveManager(alertBox,testing,selected===temporarySlot?null:selected,validateSlot,dismiss,story.arcContext);
   }
-  function requestSlot(slot) {
+  const shownSlots=new Map();
+  function requestSlot(slot,source,expected) {
     if (alertBox) return;
     const i=slot??selected;
     if (isLoadOnly(i) && !section) return;
     let current;
-    try {current=inspectSlot(testing,i,validateSlot);}
-    catch {return savePrompt("请检查浏览器存储权限");}
-    const saved=current.save;
+    try {
+      const shown=expected??shownSlots.get(i);
+      if (shown) unchanged(shown);
+      current=inspectSlot(testing,i,validateSlot);
+    } catch (e) {
+      if (e instanceof SaveError) {
+        if (page==="memories") memories(i);else draw();
+        return savePrompt(e.message);
+      }
+      return savePrompt("请检查浏览器存储权限");
+    }
+    source??=Number(current.recovered);
+    const saved=source?current.backup:current.primary;
     if (current.blocked && !(section && saved)) return savePrompt(current.blocked.message);
     if (section) {
       if (!saved) return savePrompt("空记录，“读取”失败");
-      return savePrompt(current.recovered?"原记录不可用，读取备份？":isLoadOnly(i)?"读取"+slotName(i)+" · "+saved.scene.stage+"？":"您确定要“读取”此记录？",async()=>{
+      const failed=current.failed[source],other=1-source;
+      const label=source?"备份":i===temporarySlot?"临时存档":"原记录";
+      const message=failed?"上次进场失败，重试"+label+"？":
+        source?(current.recovered?"原记录不可用，读取备份？":"读取备份？"):
+        isLoadOnly(i)?"读取"+slotName(i)+" · "+saved.scene.stage+"？":"您确定要“读取”此记录？";
+      const panel=savePrompt(message,async()=>{
         unchanged(current);
         if (testing) {
           if (field && saved.scene?.explorer) {
@@ -1515,11 +1534,34 @@ export function gameMenu(data,dialog,story) {
           switchPage("state");
         } else {
           const route=location.hash;
-          await story.restore(saved);
+          try {
+            await story.restore(saved,()=>{
+              if (location.hash!==route || !dialog.open) throw new SaveError("读档已取消");
+              unchanged(current);
+            });
+          } catch (error) {
+            if (error instanceof RestoreError) {
+              recordRestore(current,source,true);
+              throw new SaveError(error.message+"，可重试"+(current.primary && current.backup?"或选择另一份":""));
+            }
+            throw error;
+          }
+          recordRestore(current,source,false);
           if (location.hash!==route) {parked=false;return;}
           close();
         }
-      });
+      },i);
+      if (!testing && current.primary && current.backup && current.raw[0]!==current.raw[1]) {
+        const alternate=(current.failed[other]?"重试":"读取")+(other?"备份":"原记录");
+        button(panel,alternate,()=>{
+          dismiss();
+          requestSlot(i,other,current);
+        }).className="gOtherSave";
+      }
+      if (source || failed || !testing && current.backup) {
+        node(panel,"span","gSaveSource",label+" · "+(saved.scene?.stage??"菜单测试")+" · "+saved.state.money+" 文");
+      }
+      return;
     }
     if (!canSave()) return;
     if (!testing && !story.checkpoint()) return savePrompt("请在剧情自由行动时保存");
@@ -1528,7 +1570,7 @@ export function gameMenu(data,dialog,story) {
       writeSlot(testing,i,state,scene,(testing?demoTimer:story.timer).read(),background,validateSlot,current);
       sound("wa029");
       draw();
-    });
+    },i);
   }
   // The title has its own background and no party, toolbar or settings session.
   function memories(index=null) {
@@ -1626,6 +1668,7 @@ export function gameMenu(data,dialog,story) {
     const visibleRows=()=>indexes[offset]===temporarySlot?6:5;
     function populate() {
       cancelTap();
+      shownSlots.clear();
       rows.replaceChildren();
       const count=visibleRows(),height=460/count,dy=(height-92)/2;
       rows.classList.toggle("gCompactSaves",count===6);
@@ -1642,6 +1685,7 @@ export function gameMenu(data,dialog,story) {
         let slot;
         try {
           slot=autos?.find(s=>s.index===i)??inspectSlot(testing,i,validateSlot);
+          shownSlots.set(i,slot);
           if (!slot.save && slot.blocked) throw slot.blocked;
         }
         catch {rect(node(row,"span","gCyan","无法读取"),320,30,120,20);continue;}
@@ -1649,7 +1693,7 @@ export function gameMenu(data,dialog,story) {
         if (!save) continue;
         save.state.party.forEach((id,j)=>pic("system/"+names[id],94+j*56,14+dy,60,60,row).classList.add("gSaveFace"));
         const info=rect(node(row,"span","gCyan gSave"),320,8,164,height-16);
-        const stage=(recovered?"[备份] ":"")+(save.scene?.stage??"菜单测试");
+        const stage=(slot.retry?"[待重试] ":"")+(recovered?"[备份] ":"")+(save.scene?.stage??"菜单测试");
         const stamp=isLoadOnly(i) && save.savedAt?new Date(save.savedAt):null;
         const timeLine=isAuto(i) && stamp?["保存",stamp.toLocaleString("zh-CN",{month:"2-digit",day:"2-digit",
           hour:"2-digit",minute:"2-digit",hour12:false})]:["时间",duration(save.ms)];
@@ -1758,13 +1802,14 @@ export function gameMenu(data,dialog,story) {
       });
     }
     if (!testing && section && latestAuto()) button(controls,"读取自动存档",()=>{
-      const index=latestAuto();
-      if (index) requestSlot(index);
+      const slot=latestAuto();
+      if (slot) requestSlot(slot.index,undefined,slot);
+      else draw();
     });
     button(controls,"画面设置",()=>openGraphics(dialog));
   }
   function latestAuto() {
-    try {return autoHistory(story.validateSave).find(s=>s.save)?.index;}
+    try {return autoHistory(story.validateSave).find(s=>s.save && !s.retry);}
     catch {return null;}
   }
   function openSlots(load,viaTitle=false,savePoint=false) {

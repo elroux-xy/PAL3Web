@@ -62,7 +62,7 @@ export function saveEditor(root,game,resources) {
     try {
       for (const i of slots(false)) {
         const record=inspect(i);
-        if (record.blocked) blocked.push(slotName(i));
+        if (record.blocked || record.retry) blocked.push(slotName(i));
         else if (record.save) list.push([i,slotName(i)+" · "+title(record.save)]);
       }
       if (list.length) {
@@ -77,12 +77,12 @@ export function saveEditor(root,game,resources) {
           refresh();
         };
         slot=inspect(selected);
-        if (!slot.save || slot.blocked) throw new SaveError("存档已变更，请刷新列表。");
+        if (!slot.save || slot.blocked || slot.retry) throw new SaveError("存档已变更，请刷新列表。");
         if (slot.save.state.journey) slot.save.state.beginJourney(game);
       }
     } catch (e) {node(root,"p","editEmpty",error(e));return;}
     button(bar,"刷新列表",()=>{if (mayLeave()) refresh();});
-    if (blocked.length) node(root,"small","editBlocked","已保护不可读或版本过新的记录 · "+blocked.join("、"));
+    if (blocked.length) node(root,"small","editBlocked","已保护不可读、进场失败或版本过新的记录 · "+blocked.join("、"));
     if (!list.length) {
       node(root,"p","editEmpty","当前浏览器还没有可修改的剧情存档。请先在「开始游戏」保存进度，或通过「旧的回忆 → 存档管理」导入。");
       return;
@@ -204,7 +204,8 @@ export function saveEditor(root,game,resources) {
     const dialog=node(root,"dialog","editConfirm");
     dialog.setAttribute("aria-label","确认修改");
     node(dialog,"h2","","覆盖"+slotName(selected)+"？");
-    node(dialog,"p","","修改前的记录将成为上一份备份。请重新读档使修改生效。");
+    node(dialog,"p","",slot.recovered?"修改将写入原记录，保留现有备份。请重新读档使修改生效。":
+      "修改前的记录将成为上一份备份。请重新读档使修改生效。");
     const list=node(dialog,"ul");
     for (const change of changes.values()) node(list,"li","",change.diff);
     const foot=node(dialog,"div","editFoot");
