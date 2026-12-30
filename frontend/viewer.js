@@ -582,8 +582,9 @@ export async function createViewer(api,showTexture,control) {
     const hd=!!model.casual || hdModels && model.details;
     const textures=new Map();
     let vertices=0,faces=0;
-    const rendered=model.body.map((mesh,i)=>model.casual && i===model.previewIndex ? model.casual.mesh : mesh);
-    if(hd) rendered.forEach(({geometry,material},i)=>{
+    // Static POL models use the source counts and have no animated body.
+    if(hd) model.body.forEach((mesh,i)=>{
+      const {geometry,material}=model.casual && i===model.previewIndex ? model.casual.mesh : mesh;
       vertices+=geometry.attributes.position.count;
       faces+=geometry.index.count/3;
       if(material.userData.party) textures.set(data.groups[i].material,material.uniforms.atlas.value.image);
