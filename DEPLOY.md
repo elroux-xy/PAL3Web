@@ -1,4 +1,4 @@
-# PAL3Web v0.1.8 游玩说明
+# PAL3Web v0.1.9 游玩说明
 
 ## 一、全新部署
 
@@ -6,7 +6,7 @@
 
 **Windows 10 / 11 x64**
 
-1. 解压 `PAL3Web-v0.1.8-Windows-x64.zip`，打开 `PAL3Web` 文件夹，双击 `start.bat`。首次会自动安装依赖，无需预装 Python。
+1. 解压 `PAL3Web-v0.1.9-Windows-x64.zip`，打开 `PAL3Web` 文件夹，双击 `start.bat`。首次会自动安装依赖，无需预装 Python。
 2. 按提示选择本传目录，等待浏览器自动打开。游玩时保留启动窗口，停服双击 `stop.bat`。
 
 **Linux x86-64**
@@ -14,7 +14,7 @@
 安装 Docker Engine 和 Compose 插件。用有 Docker 权限的普通用户在下载目录执行以下命令，按提示输入本传目录的绝对路径。
 
 ```sh
-tar -xzf PAL3Web-v0.1.8-Linux-Docker.tar.gz
+tar -xzf PAL3Web-v0.1.9-Linux-Docker.tar.gz
 cd PAL3Web
 ./start.sh
 ```

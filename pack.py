@@ -13,7 +13,7 @@ from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "v0.1.8"
+VERSION = "v0.1.9"
 WIN = f"PAL3Web-{VERSION}-Windows-x64.zip"
 LINUX = f"PAL3Web-{VERSION}-Linux-Docker.tar.gz"
 LIST = "SOURCES.sha256"
