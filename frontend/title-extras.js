@@ -1,5 +1,5 @@
 import {jsonAsset} from "./network.js";
-import {gameAudio,pauseEffect} from "./activity.js";
+import {awaitGesture,gameAudio,pauseEffect} from "./activity.js";
 import {assetURL,playMovie} from "./resources.js";
 import {node} from "./native-ui.js";
 import {movieBackdrop} from "./fullscreen.js";
@@ -30,7 +30,7 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
   }
   function restore() {
     audio.pause();playing=null;
-    if (media) {media.onended=media.onerror=null;media.pause();media.removeAttribute("src");media.load();media=null;}
+    if (media) {media.onended=media.onerror=null;pauseEffect(media);media.removeAttribute("src");media.load();media=null;}
     if (!closed && !away) paused?.forEach(el=>el.play().catch(()=>{}));
     paused=null;
   }
@@ -81,23 +81,23 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
   }
   function watch({clear,root,finish,label},key) {
     const done=()=>finish(true);
-    clear(done,done);
-    const loading=label("正在读取影片…",0,280,800,40,"filmStatus");
+    clear(done);
+    // The panel normally treats right-click as Escape. Films only take the key.
+    root.oncontextmenu=e=>e.preventDefault();
+    const loading=label("正在读取影片… 按 Esc 跳过",0,280,800,40,"filmStatus");
     const video=media=node(root,"video","replayFilm");
     video.setAttribute("aria-label","过场动画");
+    video.setAttribute("aria-keyshortcuts","Escape");
     video.playsInline=true;
     movieBackdrop(video);
     volume();
     video.onplaying=()=>{loading.hidden=true;};
-    video.onclick=video.onended=done;
+    video.onended=done;
     playMovie(video,key,{
       paused:()=>away,
-      blocked:()=>{loading.hidden=true;video.controls=true;video.onclick=null;},
-      failed:()=>{loading.hidden=false;loading.textContent="影片读取失败 · 等待网络或点击返回";}
+      blocked:()=>{loading.hidden=true;awaitGesture(video);},
+      failed:()=>{loading.hidden=false;loading.textContent="影片读取失败 · 等待网络或按 Esc 返回";}
     });
-    const keydown=e=>{if (!away && e.code==="Space") {e.preventDefault();e.stopPropagation();done();}};
-    document.addEventListener("keydown",keydown,true);
-    return ()=>document.removeEventListener("keydown",keydown,true);
   }
   let tracks;
   async function run() {
@@ -144,6 +144,7 @@ export function titleExtras(game,dialog,sound,theme,player,mode,returnHome) {
     else if (media || playing) clip.play().catch(()=>{});
   }
   return {stop,pause,playing:()=>!!paused,back(){
+    if (media) return; // Escape is handled by the active film panel.
     if (abort) {abort.abort();panel.cancel();}
     else {stop();returnHome();}
   }};
