@@ -16,6 +16,7 @@ import {swordFlight} from "./sword-flight.js";
 import {encamp} from "./encamp.js";
 import {titleExtras} from "./title-extras.js";
 import {knowsTechnique} from "./combat-techniques.js";
+import {catalogue,races} from "./justice-book.js";
 import {art,node,button,place,imageButton,question,decorateFrame} from "./native-ui.js";
 import {positions,slots,stats,menuTestState,categories} from "./game-state.js";
 import {crystalId,swordId,swordSkill,swordStats,offering,matchesFace,runeProgress,previewPurification,purify} from "./magic-sword.js";
@@ -396,6 +397,10 @@ export function gameMenu(data,dialog,story) {
     if (!["state","prop","equip","magic"].includes(page)) previousBars.clear();
     details=false;gearSlot=null;turnDirection=0;
     let first=name==="magic" && role===0?4:0;
+    if (name==="justicebook" && !previewMenu()) {
+      const {pages}=catalogue(data,state,false);
+      first=Math.max(0,pages.slice(0,6).findIndex(group=>group.length));
+    }
     if (name==="prop" && !preview && !testing) {
       const entry=Object.values(data.items).find(item=>state.inventory.get(item.id)>0);
       first=Math.max(0,[1,3,2,5,4,6].indexOf(entry?.kind));
@@ -417,6 +422,9 @@ export function gameMenu(data,dialog,story) {
         (key==="justicebook" && !state.justiceBook));
       const still=locked?bar+"no"+key:page===key?bar+"un"+key:null;
       const el=nativeButton(strip,label,locked?null:()=>switchPage(key),bar+key,still);
+      if (key==="justicebook" && !locked && !previewMenu() &&
+          (state.unreadMonsters.size || state.unreadCorpses.size || state.unreadThefts.size))
+        el.classList.add("gBookNews");
       if (locked) {
         // Keep click delivery for the native disabled-button sound.
         el.setAttribute("aria-disabled","true");
@@ -1309,23 +1317,43 @@ export function gameMenu(data,dialog,story) {
   }
 
   function journal() {
-    const races=[4,3,5,2,1,6],keys=["gods","immortal","ghost","demon","human","magic"];
-    const group=i=>data.monsters.filter(m=>m.race===races[i]).sort((a,b)=>a.experience-b.experience);
-    const entries=group(section);
+    const keys=["gods","immortal","ghost","demon","human","magic"],labels="神仙鬼妖人魔";
+    const demo=previewMenu();
+    const {groups,pages,progress}=catalogue(data,state,demo);
+    const entries=pages[section];
     const index=Math.max(0,entries.findIndex(m=>m.id===selected)),m=entries[index];
+    const unread=i=>i<6?state.unreadMonsters:i===6?state.unreadCorpses:state.unreadThefts;
+    const fresh=!demo && m && unread(section).delete(m.id);
+    const nextNew=i=>!demo && pages[i].find(entry=>unread(i).has(entry.id));
+    function turn(i,id) {
+      if (i===section && id===m?.id) return;
+      turnDirection=i===section?Math.sign(entries.findIndex(entry=>entry.id===id)-index):Math.sign(i-section);
+      section=i;selected=id;draw();
+    }
+    const tabs=rect(node(book,"div","gCatalogue"),43,15,540,42);
+    ["妖物","尸块","偷取"].forEach((label,i)=>{
+      const first=i?i+5:Math.max(0,pages.slice(0,6).findIndex(group=>group.length));
+      const el=button(tabs,label+" "+progress[i].join("/"),()=>turn(first,pages[first][0]?.id),
+        i?section===first:section<6);
+      if (i?nextNew(first):races.some((_,j)=>nextNew(j))) el.classList.add("gBookNews");
+    });
+    const next=pages.findIndex((_,i)=>nextNew(i));
+    if (next>=0) button(tabs,"查看新收集",()=>turn(next,nextNew(next).id));
+    else if (demo) node(tabs,"span","","完整预览");
     const sheet=(key,x,y,w,h)=>image("justicebook/cvd/"+key+".tga",x,y,w,h);
     const direction=turnDirection;
     turnDirection=0;
     const path="justicebook/";
     keys.forEach((key,i)=>{
       const passed=i<section || (i===section && index>0);
-      const label="神仙鬼妖人魔"[i];
+      const label=labels[i];
       const x=passed?6:704;
       const el=icon(label,path+key,x,85+i*50,()=>{
         if (section===i && !index) return;
         turnDirection=i>section?1:-1;change(i);
       });
       el.classList.add("gBookmark");
+      if (nextNew(i)) el.classList.add("gBookNews");
       const base=path+(passed?"pass":"")+key+"0";
       el.replaceChildren();
       for (const frame of [i===section?path+key+"1":base,path+key+"1",path+key+"1"])
@@ -1360,13 +1388,59 @@ export function gameMenu(data,dialog,story) {
     const start=book.children.length;
     for (const dir of [-1,1]) {
       const left=dir<0;
-      const dest=entries[index+dir]?section:section+dir;
-      const next=entries[index+dir]??group(dest).at(left?-1:0);
-      const el=icon(left?"上一页":"下一页",path+(left?"pgup":"pgdw"),left?69:690,368,()=>{
-        turnDirection=dir;section=dest;selected=next.id;draw();
-      },next?null:path+(left?"unup":"undw"));
+      let dest=section,next=entries[index+dir];
+      if (!next && section<6) {
+        for (dest+=dir;dest>=0 && dest<6;dest+=dir) {
+          next=pages[dest].at(left?-1:0);
+          if (next) break;
+        }
+      }
+      const el=icon(left?"上一页":"下一页",path+(left?"pgup":"pgdw"),left?69:690,368,
+        ()=>turn(dest,next.id),next?null:path+(left?"unup":"undw"));
       el.disabled=!next;el.dataset.sound="wa016";
+      el.classList.add("gPageTurn");
     }
+    if (fresh) rect(node(book,"span","gNewSeal","新"),section<6?342:642,107,31,31);
+    if (section<6 && m) {
+      monsterPage(m,labels[section]+(index+1),groups[section].length,entries.length,turn);
+    } else {
+      const left=rect(node(book,"div","gRegister gRegisterIndex"),78,101,301,392);
+      const right=rect(node(book,"div","gRegister"),401,101,282,392);
+      if (section<6) {
+        node(left,"h3","",labels[section]+"族　0/"+groups[section].length);
+        node(left,"p","","尚未击败此类敌人");
+        node(right,"h3","","降妖谱");
+        node(right,"p","","击败敌人后，可在六类书签中翻阅其图鉴。");
+        node(right,"p","","选择上方的尸块或偷取，查看物品来源和收集条件。");
+      } else {
+        const corpse=section===6;
+        const list=node(left,"div","gRegisterList");
+        entries.forEach((entry,i)=>{
+          const el=button(list,data.items[entry.id].name,()=>turn(section,entry.id),i===index);
+          node(el,"span","",demo?"预览":entry.known?"已收集":"未收集");
+          if (!demo && unread(section).has(entry.id)) el.classList.add("gBookNews");
+        });
+        list.scrollTop=list.children[index].offsetTop-list.offsetTop-4*list.children[index].offsetHeight;
+        const item=data.items[m.id];
+        node(right,"h3","",item.name);
+        node(right,"p","",demo?"图鉴预览":(m.known?"已收集":"未收集")+"　持有 "+(state.inventory.get(m.id)??0));
+        node(right,"div","gRegisterInfo",item.description.replace(/\n+/g,"\n"));
+        node(right,"h4","",corpse?"尸块获得条件":"偷取来源");
+        for (const source of m.sources) {
+          const rule=source.corpse;
+          const status=corpse?data.skills.find(s=>s.id===rule.skill).name+" · "+rule.chance+"%":
+            demo?"可偷取":state.stolenFrom.has(source.id)?"已得手":"未得手";
+          const link=button(right,source.name+"　"+status,()=>turn(races.indexOf(source.race),source.id));
+          link.disabled=!demo && !state.defeatedMonsters.has(source.id);
+        }
+        node(right,"p","",corpse?"阵心无人时，以指定招式击杀。战斗胜利后需有背包余量。":
+          "飞龙探云手或摘星手套偷得物品后登记。同种物品只计一次。");
+      }
+    }
+    for (const el of [...book.children].slice(start)) el.classList.add("gReveal");
+  }
+
+  function monsterPage(m,number,total,count,turn) {
     model("idle",m.mesh,139,191,174,188,.18,.08);
     text(m.name,81,94,23,190,"gVertical");
     text(m.stats[0],126,411);
@@ -1375,8 +1449,12 @@ export function gameMenu(data,dialog,story) {
     [m.stats[3],m.stats[4],m.stats[5],m.stats[6],m.experience].forEach((v,i)=>text(v,466,108+28*i,52));
     m.skills.forEach((id,i)=>text(data.skills.find(s=>s.id===id)?.name||"",550,133+i*27,138,20));
     text(m.description,428,262,244,222,"gInfo gLore");
-    text("神仙鬼妖人魔"[section]+(index+1),677,475,38);
-    for (const el of [...book.children].slice(start)) el.classList.add("gReveal");
+    text(number,677,475,38);
+    const links=rect(node(book,"div","gBookLinks"),122,108,216,78);
+    node(links,"span","",number[0]+"族　"+count+"/"+total);
+    if (m.corpse) button(links,"尸块 · "+data.items[m.corpse.item].name,()=>turn(6,m.corpse.item));
+    if (m.steal.item && m.steal.count>0)
+      button(links,"偷取 · "+data.items[m.steal.item].name,()=>turn(7,m.steal.item));
   }
 
   function savePrompt(message,action) {

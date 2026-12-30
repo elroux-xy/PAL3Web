@@ -15,6 +15,7 @@ import {battleSounds} from "./combat-physical.js";
 import {battleHud} from "./combat-hud.js";
 import {configure} from "./combat-setup.js";
 import {recordDefeat,settle} from "./combat-rewards.js";
+import {recordBattle} from "./justice-book.js";
 import {favor,commitBattleFavor} from "./favor.js";
 import {results} from "./combat-results.js";
 
@@ -222,7 +223,7 @@ export async function createSimulator(api) {
         for (const a of report.roles) if (a.penalized) sound("wa048");
       }
       cleanup=results($("simResult"),catalog,game,report,allies,options.events,sound,()=>{
-        if (options.field) return options.field("win",report.roles,bag);
+        if (options.field) return options.field("win",report.roles,bag,foes,report);
         options.carry(report.roles);
         leave();
       },!!options.field);
@@ -513,7 +514,7 @@ export async function createSimulator(api) {
       $("simFooter").hidden=winButton.hidden=auto.parentElement.hidden=true;
       try {
         await stage.escape();
-        if (match===ctx) options.field?options.field("escape",allies,bag):leave();
+        if (match===ctx) options.field?options.field("escape",allies,bag,foes):leave();
       } catch(e) {if (match===ctx) fail(e);}
     }
     // Reserve the slot while the MV3 is loading. A second summon, a
@@ -902,7 +903,7 @@ export async function createSimulator(api) {
           music:tracks.find(t=>t.name.toUpperCase()===song+".MP3")?.id??-1,enemyPolicy:"native",encounter:orientation,
           money:state.money,inventory:state.inventory,treasureUses:state.treasureUses,gu:state.inventory.get(6113)||0,
           limitSkills:true,trial:false,boost:state.effects.has(6406),events:null,
-          field(outcome,roles,bag) {
+          field(outcome,roles,bag,finalFoes,report) {
             // Both defeat paths keep the final lineup without applying fallen vitals or growth.
             for (const a of roles) {
               state.formation.set(a.role,elements[a.element-1]);
@@ -913,6 +914,7 @@ export async function createSimulator(api) {
             // SCE holds this same Map even across scene changes.
             state.inventory.clear();
             for (const [id,n] of bag.items) if (n>0) state.inventory.set(id,n);
+            recordBattle(game,state,outcome,bag,finalFoes,report);
             if (outcome==="loss") return resolve(outcome);
             state.money=bag.money;
             for (const a of roles) {
