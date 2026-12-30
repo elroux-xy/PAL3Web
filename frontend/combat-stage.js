@@ -378,7 +378,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       if (!damage) return;
       // A physical dodge borrows the body for one clip without a hurt cue.
       const dodgePose=!damage.amount && damage.dodgeBody && poses.dodge;
-      if (damage.amount>0 || damage.poisonHit || dodgePose) {
+      if (damage.amount>0 || damage.roundHit || dodgePose) {
         const sound=!dodgePose && hurtSound(a,damage.guarded);
         if (sound) playSound(sound);
         const pose=dodgePose || (damage.guarded && poses.guardHurt) || poses.hurt;
@@ -508,7 +508,8 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     // Missing optional NPC clips retain the current pose.
     const retain=kind==="cast" && !source.ally && catalog.actions[source.model][clip]==null;
     const [pose,run,program,rest,reactions,critical,attachment,explosion]=await Promise.all([v.prepare(clip),(melee && !flash || kind==="skill") && v.prepare("run"),
-      cmd.spell && spells.prepare(cmd.spell.id),guard?v.prepare("guard"):kind==="sword" && v.prepare(restingPose(source)),
+      cmd.spell && spells.prepare(cmd.spell.id),
+      guard?Promise.all([v.prepare("guard"),v.prepare("guardHurt")]):kind==="sword" && v.prepare(restingPose(source)),
       Promise.all((cmd.guardian?[...others,views.get(cmd.guardian)]:others).map(async o=>{
         const [guardHurt,dodge]=await Promise.all([o.actor.ally && o.prepare("guardHurt"),
           physical && o.actor.ally && o.prepare("z15")]);
@@ -706,8 +707,8 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         v.root.position.copy(v.home);
         v.orient();
         if (guard) {
-          v.guardPose=rest;
-          v.show(rest,true,started+duration);
+          [v.guardPose,v.hits.guardHurt]=rest;
+          v.show(v.guardPose,true,started+duration);
         } else v.show(v.idle);
         source.away=false;
         playing.delete(source);
@@ -827,6 +828,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       else v.orient();
     }
   }
+  // Reflection and fireball self-destruction have no hurt body or voice.
   function feedback(a,status) {
     const v=views.get(a);
     v.impact({status,amount:0},{},gameTime());
@@ -841,11 +843,11 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     if (money>0) view.numbers.show("−"+money+" 文","money",point,now,false);
     if (gu>0) view.numbers.show("蛊 −"+gu,"gu",point,now,false);
   }
-  function poisonHit(a) {
+  function roundHit(a,guarded) {
+    // Poison and 吸精蛊 share a single reaction when both tick in this step.
     const status=[a.poisonHit && "毒 −"+a.poisonHit,a.wormHit && "吸精蛊 −"+a.wormHit].filter(Boolean).join(" · ");
-    if (!a.poisonHit) return feedback(a,status);
     const v=views.get(a);
-    v.impact({status,poisonHit:true,guarded:false},v.hits,gameTime());
+    v.impact({status,roundHit:true,guarded},v.hits,gameTime());
   }
   function cancel() {
     if (absolute) {
@@ -960,7 +962,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     renderer.dispose();
     renderer.forceContextLoss();
   }
-  return {init,perform,spawn,relocate,feedback,cost,finish,dispose,move,escape,enemyEscape,waitPose,ground,poisonHit,
+  return {init,perform,spawn,relocate,feedback,cost,finish,dispose,move,escape,enemyEscape,waitPose,ground,roundHit,
     get moving(){return !!shift;},
     prepareSpell:spells.prepare,
     hasSpellEffects:spells.blocking,

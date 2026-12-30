@@ -814,14 +814,15 @@ export async function createSimulator(api) {
           carry+=delta;
           while (carry>=20) {
             for (const a of actors) {
-              const before=a.gauge;
+              // A lethal round tick clears the guard before the stage sees it.
+              const before=a.gauge,guarded=a.guard;
               const money=bag.money;
               advance(a,sounds.play);
               if (money!==bag.money) showBag();
               if (before<full && a.gauge>=full) {hud.ready(a);hud.vitals();}
               if (a.poisonHit || a.wormHit) {
                 if (!a.ally && !a.hp) recordDefeat(a,null,null,allies,now);
-                stage.poisonHit(a);
+                stage.roundHit(a,guarded);
                 a.poisonHit=a.wormHit=0;
                 hud.vitals();
               }
