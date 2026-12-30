@@ -1,6 +1,6 @@
 import {requiredTexture,refreshReads} from "./network.js";
 import {suspended,watchRenderer,gameTime} from "./activity.js";
-import {battleNumbers} from "./combat-numbers.js";
+import {battleNumbers,layoutNumbers} from "./combat-numbers.js";
 import {iphone} from "./touch-pad.js";
 import {assetURL} from "./resources.js";
 import {techniqueJob} from "./combat-technique-stage.js";
@@ -342,7 +342,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         burst.scale.setScalar(status?1.1+.2*Math.sin(time/95):.4+time/260);
         burst.material.opacity=1-time/(status?1150:440);
       }
-      numbers.update(now,camera,finished);
+      numbers.update(now,camera,finished,labels);
     }
     function impact(damage,poses,now,aim) {
       if (!damage) return;
@@ -391,11 +391,13 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const view={actor:a,root,get height(){return height;},numbers,home,orient,prepare,show,update,resume,resumePose,impact,clearReaction,weapon,is:model=>current===model};
     return view;
   }
+  const labels=[];
   function draw(now) {
     if (stopped) return;
     frame=requestAnimationFrame(draw);
     if (suspended) return;
     now=gameTime(now);
+    labels.length=0;
     animateWater?.(now);
 
     // Resolve all positions first. A spell and a departure can share a frame.
@@ -420,6 +422,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       }
       lights.prepare(renderer,camera,now/1000);
       for (const v of views.values()) v.update(absolute && v!==job.v?job.start:now);
+      layoutNumbers(canvas,labels);
       onFrame?.(now);
       effects.render(now,surface);
       return;
@@ -431,6 +434,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     spells.update(now);
     lights.prepare(renderer,camera,now/1000);
     for (const view of views.values()) view.update(now);
+    layoutNumbers(canvas,labels);
     if (!finished) onFrame?.(now);
     effects.render(now,surface);
   }

@@ -114,13 +114,21 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
   const enemy=tile(lineup.enemy,lineup.enemy.roll,ring);
   for(const marker of [ally,glow,enemy]) marker.userData.skipWaterPass=true;
   scene.add(ally,glow,enemy);
-  const message=opening[encounter];
-  if (message) {
-    banner.textContent=message.text;
-    banner.style.backgroundImage="url("+assetURL("texture/"+catalog.pack+"/"+message.panel)+")";
+  const intro=banner.querySelector("#simAmbush"),foe=banner.querySelector("#simEnemyAction");
+  const deadlines=new Map();
+  let message=opening[encounter];
+  function show(el,text,panel) {
+    el.textContent=text;
+    el.style.backgroundImage="url("+assetURL("texture/"+catalog.pack+"/"+panel)+")";
+    el.hidden=false;
+  }
+  function clearAnnouncements() {
+    message=null;
+    intro.hidden=foe.hidden=true;
+    deadlines.clear();
   }
   let trail,start,complete=false,formation,returning;
-  let bannerUntil=0,victoryAt,victoryLimit;
+  let victoryAt,victoryLimit;
   // Optional simulator camera. The sword groups themselves contain no
   // camera tasks. Use the positions from flexcam 13 for a closed preview.
   function preview(source,ally) {
@@ -148,10 +156,11 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
   }
   const centerPoint=new THREE.Vector3(lineup.ally.x,0,lineup.ally.z);
   function announce(text,enemy=false,duration=1700) {
-    bannerUntil=gameTime()+duration;
-    banner.textContent=text;
-    banner.style.backgroundImage="url("+assetURL("texture/"+catalog.pack+"/"+opening[enemy?"enemy":"ally"].panel)+")";
-    banner.hidden=false;
+    if (complete) return;
+    if (message) clearAnnouncements();
+    const el=enemy?foe:intro;
+    show(el,text,opening[enemy?"enemy":"ally"].panel);
+    deadlines.set(el,gameTime()+duration);
   }
   function changeFormation(open,now) {
     if (open) {
@@ -210,7 +219,10 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
       if (victoryAt!=null) aim(camera,cameraPose(catalog.victory,Math.max(0,Math.min(now-victoryAt,victoryLimit)),shots.at(-1).end).pose);
       return;
     }
-    start??=now;
+    if (start==null) {
+      start=now;
+      if (message) show(intro,message.text,message.panel);
+    }
     const ms=now-start;
     const shot=direct(returning?cameraFrame([returning.shot],now-returning.time):cameraFrame(shots,ms));
     if (formation) trackFormation(now);
@@ -220,7 +232,11 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
       trail=shot.trail?createTrail():null;
       resize();
     }
-    banner.hidden=bannerUntil?now>bannerUntil:!message || ms>3000;
+    if (message && ms>=3000) clearAnnouncements();
+    for (const [el,until] of deadlines) if (now>=until) {
+      el.hidden=true;
+      deadlines.delete(el);
+    }
     const initial=ambushed?0:lineupAlpha(ms,4000);
     // Native overlapping quads use additive blending. Sum their contributions
     // rather than resetting the opening clock when a spell starts.
@@ -233,7 +249,7 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
     if (win) victoryAt=gameTime();
     victoryLimit=arena==="z06"?4000:Infinity;
     complete=true;
-    banner.hidden=true;
+    clearAnnouncements();
     ally.visible=glow.visible=enemy.visible=false;
     aim(camera,shots.at(-1).end);
     if (trail) {
@@ -251,6 +267,6 @@ export function presentation(scene,camera,renderer,catalog,field,encounter,ring,
       trail?.composite(renderer,now-start);
     },
     cast(isAlly,now){cast[isAlly?"ally":"enemy"]=now;},
-    dispose(){trail?.dispose();}
+    dispose(){clearAnnouncements();trail?.dispose();}
   };
 }
