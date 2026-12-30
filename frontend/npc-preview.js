@@ -86,7 +86,10 @@ export async function previewNpcs(data,layers,city,party,stage,overrides=new Map
     }
     if (op===28) a.dormant=!y;
     if (op===29) a.talk=talks[y];
-    if (op===22 && a.poses?.[y.toLowerCase()]) a.key=a.poses[y.toLowerCase()];
+    if (op===22 && a.poses?.[y.toLowerCase()]) {
+      a.key=a.poses[y.toLowerCase()];
+      a.previewPose={action:y.toLowerCase(),loopCount:z};
+    }
   },Math.random,{globals,inventory,switches,party:[...team]});
   vm.scope=scope;
   await vm.run(1);

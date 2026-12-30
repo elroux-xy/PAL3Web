@@ -685,13 +685,20 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       if (!view.shifting) view.resumePose();
     }
   }
+  let shift;
   async function move(party) {
-    const moving=party.map(a=>({a,v:views.get(a),flash:a.role===2,fly:[1,3].includes(a.role)}));
-    await Promise.all(moving.map(async o=>{
-      o.from=o.v.root.position.clone();
-      o.run=o.flash?o.v.idle:await o.v.prepare("run");
-    }));
-    if (stopped || finished) return;
+    const moving=shift=party.map(a=>({a,v:views.get(a),flash:a.role===2,fly:[1,3].includes(a.role)}));
+    try {
+      await Promise.all(moving.map(async o=>{
+        o.from=o.v.root.position.clone();
+        o.run=o.flash?o.v.idle:await o.v.prepare("run");
+      }));
+    } catch (error) {
+      if (shift===moving) throw error;
+      return;
+    }
+    // Cancellation can precede the run clip, even across a new edit.
+    if (shift!==moving || stopped || finished) return;
     const start=gameTime();
     const crossing=moving.length===2 && moving.every(o=>!o.flash && !o.fly);
     for (const o of moving) {
@@ -707,6 +714,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       o.end=flash?800:fly?bodyTime(run.durationTicks):o.travel;
     }
     return new Promise(resolve=>playing.set("shift",{resolve,tick(now){
+      if (shift!==moving) return;
       const ms=now-start;
       for (const o of moving) {
         const {v,from,a}=o;
@@ -733,7 +741,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
           v.orient();
         }
       }
-      if (moving.every(o=>!o.v.shifting)) {playing.delete("shift");resolve();}
+      if (moving.every(o=>!o.v.shifting)) {shift=null;playing.delete("shift");resolve();}
     }}));
   }
   function ground(x,y,ally) {
@@ -763,12 +771,21 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     views.set(a,v);
     spells.start(entry,a,[a],false,gameTime());
   }
-  function relocate(team) {
+  function relocate(team,restore=false) {
+    shift=null;
+    playing.get("shift")?.resolve();
+    playing.delete("shift");
     for (const a of team) {
       const v=views.get(a);
+      if (v.shifting) {
+        v.shifting=a.away=false;
+        v.fade=1;
+        if (a.hp) v.resumePose();
+      }
       v.home.set(a.x,0,a.z);
       v.root.position.copy(v.home);
-      v.orient();
+      if (restore) face(v.root,a.angle);
+      else v.orient();
     }
   }
   function feedback(a,status) {
@@ -902,6 +919,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     renderer.forceContextLoss();
   }
   return {init,perform,spawn,relocate,feedback,cost,finish,dispose,move,escape,enemyEscape,waitPose,ground,poisonHit,
+    get moving(){return !!shift;},
     prepareSpell:spells.prepare,
     hasSpellEffects:spells.blocking,
     releaseGuard(a){const view=views.get(a);if (view.is(view.guardPose)) view.show(view.idle);},

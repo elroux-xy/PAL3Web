@@ -76,11 +76,38 @@ export async function actorFactory(api,data,equipped) {
       if(!outfits.has(role)) outfits.set(role,fieldCasual(role,shade));
       return outfits.get(role);
     }
-    let active,elapsed=0,loop=-1,hd=false;
+    let active,elapsed=0,loop=-1,hd=false,pausedPose=false,playingPose=false;
     const obj={root,role,shade,auto:true,
       get body(){return active.group;},
       get gaitClip(){return obj.action==="c02" || obj.action==="c03"?active.clip:null;},
       get gaitTime(){return elapsed;},
+      get loopCount(){return pausedPose?0:loop;},
+      get pausedPose(){return pausedPose;},
+      // A non-looping SCN Hold starts on frame zero. It is independent
+      // of an SCE -2 action, which plays up to an MV3 hold event.
+      scenePose(name,repeat){
+        play(name);
+        pausedPose=!repeat;
+      },
+      playScenePose(){
+        if (!pausedPose) return;
+        elapsed=0;playingPose=true;
+      },
+      // Saves are taken outside cutscenes. Keep persistent loops and holds
+      // only. In particular, M06/1202 leaves a different held MV3 in place.
+      savedPose(){
+        if (pausedPose || loop!==-1 && loop!==-2) return;
+        return [obj.action,loop,obj.auto,loop===-1?elapsed%obj.duration:Math.min(elapsed,obj.duration)];
+      },
+      restorePose(record){
+        if (!Array.isArray(record)) return;
+        const [name,count,auto,time]=record;
+        if (typeof name!=="string" || !actions.has(role+name) || ![-1,-2].includes(count) ||
+            typeof auto!=="boolean" || !Number.isFinite(time) || time<0) return;
+        obj.auto=auto;
+        play(name,count);
+        sample(Math.min(time,obj.duration));
+      },
       // SCE 221 consumes a reached MV3 hold once. The remaining motion
       // uses the same clock, sockets and auto-stand rule as a single play.
       resumeHold(){
@@ -147,12 +174,13 @@ export async function actorFactory(api,data,equipped) {
     }
     function sample(dt) {
       const {clip,parts}=active;
-      elapsed+=dt;
+      if (!pausedPose || playingPose) elapsed+=dt;
       // Do not carry frame overshoot into the tail when the script resumes.
       const held=holding();
       if (held) elapsed=active.holdTick/clip.hz;
-      const end=loop===-2 ? 1 : loop;
+      const end=pausedPose || loop===-2 ? 1 : loop;
       const finished=end>0 && elapsed>=end*obj.duration;
+      if (finished && pausedPose) playingPose=false;
       if (finished && obj.auto && loop>0) return play(idle);
       const t=held ? active.holdTick : finished ? clip.duration-1 : (elapsed*clip.hz)%clip.duration;
       if (obj.weapon && active.socket) {
@@ -224,7 +252,7 @@ export async function actorFactory(api,data,equipped) {
       const borrow=role==="106" && hd===true && ["c04","c05","c052","c06","c07"].includes(name) &&
         actions.has("105"+name) && costume();
       mount(actions.has(role+name) || borrow?name:idle);
-      elapsed=0;loop=count;
+      elapsed=0;loop=count;pausedPose=playingPose=false;
       sample(0);
       if (count===-2 && active.holdTick!=null) return active.holdTick/active.clip.hz;
       return obj.duration*Math.max(1,count);

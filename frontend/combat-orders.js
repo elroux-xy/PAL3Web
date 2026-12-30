@@ -26,6 +26,28 @@ export function abilityOrder(kind,s,rank=1) {
   return {kind,spell:s,rank,label:s.name,own:s.target<=2,summon:item && orb(s.id),
     revive:item?s.removes.includes(24):s.revive,range:[2,4].includes(s.target)?"all":"single"};
 }
+// Only choose the initial cursor. Keep the full candidate list for manual
+// overrides, including blocked spells and revivals on living teammates.
+export function manualTarget(source,cmd,valid) {
+  if (!cmd.own || cmd.range!=="single") return valid[0];
+  const open=cmd.kind==="cast"?valid.filter(a=>!has(a,21)):valid;
+  const pool=open.length?open:valid;
+  const fallen=cmd.revive && pool.find(a=>!a.hp);
+  if (fallen) return fallen;
+  const s=cmd.spell;
+  // Healing herbs remove Dying (23) as part of HP recovery.
+  const cure=pool.find(a=>s.removes.some(id=>id!==23 && has(a,id)));
+  if (cure) return cure;
+  const gains=cmd.kind==="item"?s.bonus:[s.hp,0,0];
+  for (const [key,i] of [["hp",0],["mp",2],["sp",1]]) {
+    if (!(gains[i]>0)) continue;
+    let lowest;
+    for (const a of pool)
+      if (a[key]<a.stats[i] && (!lowest || a[key]<lowest[key])) lowest=a;
+    if (lowest) return lowest;
+  }
+  return pool.includes(source)?source:pool[0];
+}
 export function aimed(order,valid,first) {
   if (!first) return null;
   const targets=groupTargets(valid,first,order.range);

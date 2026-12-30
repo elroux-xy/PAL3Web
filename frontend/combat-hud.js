@@ -83,6 +83,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
     </div>
     <div id="simPanel" hidden></div>
     <button id="simStopAuto" hidden>停止自动 · F5</button>
+    <button id="simFormationOK" hidden>收阵</button>
     <button id="simCancel" hidden>返回</button>`;
   const screen=root.parentNode;
   const observer=new ResizeObserver(()=>{
@@ -243,7 +244,8 @@ export function battleHud(root,catalog,game,actors,handlers) {
     if (a?.sword) $("simSword").title="魔剑技 · "+a.sword.spell.name;
     panel.hidden=mode!=="formation" && mode!=="list" && mode!=="protect";
     cancel.hidden=mode==="idle" || mode==="command";
-    cancel.textContent=mode==="formation"?"收阵":"返回";
+    $("simFormationOK").hidden=mode!=="formation";
+    cancel.textContent=mode==="formation"?"取消":"返回";
     if (panel.hidden) panel.replaceChildren();
     root.classList.toggle("targeting",aiming);
     for (const {el} of cards) el.classList.toggle("current",Number(el.dataset.card)===a?.index);
@@ -543,6 +545,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
     const cmd=e.target.closest("[data-command]");
     if (cmd?.dataset.reason) return handlers.reject(cmd.dataset.reason);
     if (cmd) {handlers.sound("wa001");handlers.command(cmd.dataset.command);}
+    else if (e.target.id==="simFormationOK") handlers.commitFormation();
     else if (e.target===cancel) handlers.cancel();
     else if (aiming) {
       const a=actorByTarget(e.target);

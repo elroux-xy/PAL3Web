@@ -220,8 +220,14 @@ export function elementBrush(plan,root,camera,lights,renderer){
       if(dt>=0 && level<2) ring(center,6+r*dt/520,.61*fade);
     }
     for(const [i,base] of points.entries()) {
+      // Formation edits move the contact preview until work. Keep the
+      // authored group origin and the command's hit test independent.
+      if(!plan.applied) {
+        const target=plan.targets[i];
+        base.set(target.x,0,target.z);
+      }
       const active=!plan.applied || plan.applied[i];
-      if(support) pulses[i].set(!active || level>=3?0:energy*.102);
+      if(support) pulses[i].set(!active || level>=3?0:energy*.102,v.subVectors(base,root.position).setY(22));
       if(!active) continue;
       if(support) aura(base);
       if(motif==="ice" || motif==="blizzard") frost(base,21,energy);
