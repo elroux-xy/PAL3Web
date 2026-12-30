@@ -30,10 +30,8 @@ export function consumeBattleItem(item,bag) {
 }
 
 export function techniques(game,a) {
-  const list=game.skills.filter(s=>s.id>4100 && s.id<4600 && s.roles.includes(a.role)).sort((a,b)=>a.id-b.id);
-  const known=list.filter(s=>mastered(a,s));
-  // Simulator previews future levels only alongside an available technique.
-  return !a.learned && known.length ? list : known;
+  return game.skills.filter(s=>s.id>4100 && s.id<4600 && s.roles.includes(a.role) && mastered(a,s))
+    .sort((a,b)=>a.id-b.id);
 }
 export const knowsTechnique=(s,level,learned)=>learned.has(s.id) || s.level>0 && level>=s.level;
 const mastered=(a,s)=>!a.limitSkills || (a.learned?knowsTechnique(s,a.level,a.learned):a.level>=s.level);

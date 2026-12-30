@@ -145,7 +145,7 @@ export function configure(form,game,catalog,tracks,start) {
         <h3>成长与胜利提示</h3>
         <div class="simGrowth">
           <label><input id="simBoost" type="checkbox"> 神炼水 · 经验增加 20%</label>
-          <label><input id="simTrial" type="checkbox" checked> 允许试用未学仙术</label>
+          <label><input id="simTrial" type="checkbox"> 允许试用未学仙术</label>
           <small>试用按一级施放，不累计熟练度。可在角色编辑中调整已学仙术。</small>
           <label><input id="simManual" type="checkbox"> 手动预演胜利提示</label>
           <small>默认按实际战果提示。预演只替换弹窗，结算与成长仍按实战计算。</small>
@@ -176,6 +176,8 @@ export function configure(form,game,catalog,tracks,start) {
   form.onclick=({target})=>{
     if (target.id==="simComboLoad") {
       const chosen=selectedCombo(),rows=preset(chosen,member);
+      // A loaded combo must work without enabling unrelated trial spells.
+      if (rows[0].ranks.has(chosen.trigger)) rows[0].ranks.set(chosen.trigger,1);
       party.splice(0,4,...rows,...Array(4-rows.length).fill(null));
       settings.encounter="ally";
       form.querySelector('[data-key="encounter"]').value="ally";
