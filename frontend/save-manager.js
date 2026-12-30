@@ -109,7 +109,7 @@ export function saveManager(box,demo,initial,validate,close,arcContext) {
         if (slot.blocked) return node(info,"p","",slot.blocked.message+"，请另选位置");
         preview(info,slot.recovered?"当前位置 · 使用备份":"当前位置",slot.save);
         submit=action(foot,"导入此记录",()=>confirm([{slot,save}],slot.save?
-          "覆盖后可从本地备份恢复上一份记录。":"将记录写入空位？",()=>choose(entries)));
+          overwriteMessage(slot):"将记录写入空位？",()=>choose(entries)));
       }
       select(line,"写入位置",indexes,i,target);
       target(i);
@@ -124,6 +124,10 @@ export function saveManager(box,demo,initial,validate,close,arcContext) {
     });
     source(entries[0].index);
     panel.scrollTop=0;
+  }
+  function overwriteMessage(slot) {
+    return slot.failed[0] || slot.recovered?"确定覆盖"+label(slot.index)+"？保留现有备份。":
+      "确定覆盖"+label(slot.index)+"？原记录将保留为上一次备份。";
   }
   function archives(list,selected=0,destination) {
     content.replaceChildren();
@@ -170,7 +174,7 @@ export function saveManager(box,demo,initial,validate,close,arcContext) {
           one.disabled=!!slot.blocked;
           if (slot.blocked) return node(info,"p","",slot.blocked.message+"，请选择其他位置");
           preview(info,slot.recovered?"当前位置 · 使用备份":"当前位置",slot.save);
-          const summary=slot.save?"确定覆盖"+label(j)+"？原记录将保留为上一次备份。":"确认写入空位？";
+          const summary=slot.save?overwriteMessage(slot):"确认写入空位？";
           one.onclick=()=>confirm([{slot,...entry}],summary,back);
         }
         select(right,"写入位置",manual,destination,target);
@@ -196,7 +200,7 @@ export function saveManager(box,demo,initial,validate,close,arcContext) {
         if (!files.isConnected) return;
         if (!changes.length) throw new SaveError("没有可导入的记录。"+failed.join("、"));
         const count=changes.filter(c=>c.slot.save).length;
-        const note=count?"将覆盖 "+count+" 个已有存档，原记录将转为备份。":"全部写入空位。";
+        const note=count?"将覆盖 "+count+" 个已有存档。原记录不可读或进场失败时保留现有备份。":"全部写入空位。";
         content.inert=false;
         confirm(changes,"导入 "+changes.length+" 份。"+note+(failed.length?"跳过 "+failed.join("、"):""),back);
       } catch(e) {fail(e);}
@@ -228,27 +232,29 @@ export function saveManager(box,demo,initial,validate,close,arcContext) {
     button(bar,"导入文件",()=>file.click());
     action(bar,"全部导出",()=>{
       const all=indexes.map(inspect);
-      const good=all.filter(s=>s.save);
+      const good=all.filter(s=>s.save && !s.retry);
       download(exportSaves(demo,good),demo?"test":"story");
       status.textContent="已导出 "+good.length+" 条，其中回退备份 "+good.filter(s=>s.recovered).length+
-        " 条，跳过不可读记录 "+all.filter(s=>!s.save && s.blocked).length+" 条。";
+        " 条，跳过不可读记录 "+all.filter(s=>s.retry || !s.save && s.blocked).length+" 条。";
       status.scrollIntoView({block:"nearest"});
     });
     try {
       const slot=inspect(index);
       if (slot.blocked) node(content,"p","",slot.blocked.message+"，此位置已保护。");
       if (!slot.save && slot.blocked) return;
-      preview(content,slot.recovered?"原记录不可读，已回退到备份":"当前记录",slot.save);
+      preview(content,slot.retry?"上次进场失败，需手动重试":slot.recovered?"原记录不可读，已回退到备份":"当前记录",slot.save);
       function exportOne(save,suffix="") {
         unchanged(slot);
         download(exportSaves(demo,[{index,save}]),(demo?"test-":"story-")+label(index)+suffix);
       }
       if (slot.save) action(content,"导出此记录",()=>exportOne(slot.save));
+      if (slot.recovered && slot.primary) action(content,"导出原记录",()=>exportOne(slot.primary,"-primary"));
       if (slot.backup && !slot.blocked) {
         if (!slot.recovered) preview(content,"上一次的备份",slot.backup);
         const actions=node(content,"div","gArchiveBar");
         if (!slot.recovered) action(actions,"导出备份",()=>exportOne(slot.backup,"-backup"));
-        action(actions,"恢复备份",()=>confirm([{slot,save:slot.backup}],
+        if (slot.failed[1]) node(actions,"small","","备份上次进场失败，请从读档列表重试。");
+        else action(actions,"恢复备份",()=>confirm([{slot,save:slot.backup}],
           "用备份恢复 "+label(index)+"？",()=>home()));
       } else if (slot.errors[1] && !slot.blocked) node(content,"p","","备份不可读，当前记录仍可使用。");
       node(content,"small","",demo?"测试存档仅支持网页 JSON。":"支持网页 JSON、仙三本传 ARC，可同时选择截图。本机文件在浏览器内解析，导入后保存在当前浏览器。");

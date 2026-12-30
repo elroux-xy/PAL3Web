@@ -59,6 +59,9 @@ export function slots(demo) {
   return demo?manualSlots:[...manualSlots,...autoSlots];
 }
 export class SaveError extends Error {}
+// Only a confirmed conflict between the decoded record and the loaded game.
+// Resource, network and renderer errors must remain retryable without a mark.
+export class RestoreError extends SaveError {}
 class VersionError extends SaveError {}
 function check(ok,message="记录损坏，无法使用") {
   if (!ok) throw new SaveError(message);
@@ -220,6 +223,42 @@ function decode(demo,raw,validate,temporary=false) {
   return save;
 }
 
+// Local hints only. Keep the envelope, backups and exported JSON unchanged.
+// Bind a failure to one copy of one revision, including legacy records.
+const pendingMarks=new Map();
+const markKey=(index,i)=>"pal3.restore-failed.v1.story."+index+"."+i;
+const revision=raw=>raw.length+"-"+checksum(raw);
+function marked(index,raw,i) {
+  if (!raw) return false;
+  const key=markKey(index,i);
+  const value=pendingMarks.has(key)?pendingMarks.get(key):localStorage.getItem(key);
+  return !!value && value===revision(raw);
+}
+function failures(demo,index,raw) {
+  const result=raw.map((v,i)=>!demo && marked(index,v,i));
+  if (raw[0]===raw[1] && result.some(Boolean)) result.fill(true);
+  return result;
+}
+function mark(index,i,value) {
+  const key=markKey(index,i);
+  try {
+    if (value) localStorage.setItem(key,value);
+    else localStorage.removeItem(key);
+    pendingMarks.delete(key);
+  } catch {
+    // Quota exhaustion must not turn a failed primary into the next backup.
+    pendingMarks.set(key,value);
+  }
+}
+export function recordRestore(slot,i,failed) {
+  if (slot.demo || !slot.raw[i] || slot.failed[i]===failed) return;
+  const current=snapshot(false,slot.index);
+  if (current[i]!==slot.raw[i]) return;
+  const value=failed?revision(current[i]):null;
+  mark(slot.index,i,value);
+  if (current[0]===current[1]) mark(slot.index,1-i,value);
+}
+
 // Keep both exact strings for a comparison after confirmation (also across tabs).
 function snapshot(demo,index) {
   if (!demo && index===temporarySlot) return [localStorage.getItem(temporaryKey),null];
@@ -228,7 +267,9 @@ function snapshot(demo,index) {
 }
 export function unchanged(slot) {
   const now=snapshot(slot.demo,slot.index);
-  check(now.every((v,i)=>v===slot.raw[i]),"存档已变化，请重新选择");
+  check(now.every((v,i)=>v===slot.raw[i]) &&
+    failures(slot.demo,slot.index,now).every((v,i)=>v===slot.failed[i]),
+    "存档已变化，请重新选择");
 }
 export function inspectSlot(demo,index,validate) {
   const raw=snapshot(demo,index),errors=[];
@@ -237,11 +278,15 @@ export function inspectSlot(demo,index,validate) {
     try {return decode(demo,v,validate,index===temporarySlot);}
     catch (e) {errors[i]=e instanceof SaveError?e:new SaveError("记录损坏，场景无效");return null;}
   });
-  const recovered=!primary && !!backup;
-  const save=primary??backup;
+  const failed=failures(demo,index,raw);
+  const usable=(!failed[0] && primary) || (!failed[1] && backup);
+  // Show an otherwise readable copy for explicit retry even when both failed.
+  const save=usable || primary || backup;
+  const retry=!!save && !usable;
+  const recovered=!!save && save===backup;
   // A future version may still be usable in another tab. Never rotate it out.
   const blocked=errors.find(e=>e instanceof VersionError)??(!save && (errors[0]??errors[1]));
-  return {demo,index,raw,primary,backup,save,recovered,blocked,errors};
+  return {demo,index,raw,primary,backup,save,recovered,blocked,errors,failed,retry};
 }
 export function readSlot(demo,index,validate) {
   const slot=inspectSlot(demo,index,validate);
@@ -260,7 +305,8 @@ export function storeSaves(changes,validate) {
     const next=encode(demo,save);
     decode(demo,next,validate);
     unchanged(slot);
-    if (slot.primary && raw[0]!==raw[1]) writes.push([backupKey(demo,index),raw[1],raw[0]]);
+    if (slot.primary && !slot.failed[0] && raw[0]!==raw[1])
+      writes.push([backupKey(demo,index),raw[1],raw[0]]);
     writes.push([key(demo,index),raw[0],next]);
   }
   const done=[];
@@ -281,16 +327,22 @@ export function storeSaves(changes,validate) {
     if (e instanceof SaveError) throw e;
     throw new SaveError("写入失败，请检查浏览器存储空间");
   }
+  // Clear obsolete markers only after the entire batch is committed.
+  for (const {slot} of changes) if (slot.failed.some(Boolean)) {
+    const now=snapshot(false,slot.index);
+    for (const i of [0,1]) if (slot.failed[i] && now[i]!==slot.raw[i] &&
+        !marked(slot.index,now[i],i)) mark(slot.index,i,null);
+  }
 }
 
 export function autoHistory(validate) {
   // Use the readable copy's timestamp, including recovery from a backup.
   return autoSlots.map(i=>inspectSlot(false,i,validate)).sort((a,b)=>
-    Number(!!b.save)-Number(!!a.save) || (b.save?.savedAt??0)-(a.save?.savedAt??0));
+    Number(!!b.save && !b.retry)-Number(!!a.save && !a.retry) || (b.save?.savedAt??0)-(a.save?.savedAt??0));
 }
 
 function rotateAuto(save,validate) {
-  const writable=autoHistory(validate).filter(s=>!s.blocked);
+  const writable=autoHistory(validate).filter(s=>!s.blocked && !s.retry);
   check(writable.length,"没有可安全写入的自动存档位置");
   const oldest=writable.find(s=>!s.save)??writable.at(-1);
   // Multiple checkpoints may share one reduced-precision browser clock tick.
@@ -329,6 +381,7 @@ export function temporaryWriter(validate) {
     decode(false,raw,validate,true);
     check(localStorage.getItem(temporaryKey)===previous,"其他窗口已更新临时存档");
     localStorage.setItem(temporaryKey,raw);
+    if (raw!==previous && marked(temporarySlot,previous,0)) mark(temporarySlot,0,null);
     previous=raw;
   };
 }
