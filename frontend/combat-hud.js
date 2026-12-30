@@ -20,6 +20,14 @@ const position=[[104,188],[46,148],[136,87],[65,87],[156,148],[104,131]];
 const ranges={single:"单体",column:"纵列",row:"横排",all:"全体"};
 const $=id=>document.getElementById(id);
 
+// 鬼遁水 uses an enemy group target in the table but only attempts to flee.
+const abilityTarget=s=>s.id===6114?"":["","我方单体","我方全体","敌方单体","敌方全体"][s.target];
+function abilityHint(s) {
+  // Retail GDB separates prose and the short effect with one or more '$'.
+  const effect=s.description.split("\n").slice(1).join(" ").trim().replace(/^[单全]\s+/,"").replace(/。$/,"");
+  return [abilityTarget(s),effect].filter(Boolean).join("　");
+}
+
 export function battleHud(root,catalog,game,actors,handlers) {
   const texture=id=>assetURL("texture/"+catalog.pack+"/"+id);
   const url=id=>"url("+texture(id)+")";
@@ -265,6 +273,10 @@ export function battleHud(root,catalog,game,actors,handlers) {
       el.disabled=aiming&&!entire&&!choices.includes(a);
     }
   }
+  function describeRow(row) {
+    const hint=panel.querySelector(".spellHint");
+    if (hint) hint.textContent=row?.getAttribute("aria-description")??"";
+  }
   function list(a,kind) {
     page("list",a);
     const magic=kind==="magic",skill=kind==="skill",item=kind==="item",bag=handlers.bag;
@@ -279,7 +291,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
     const ranks=a.ranks??=new Map();
     panel.className="abilityList "+kind;
     panel.style.backgroundImage=art("control/"+kind+"list/"+kind+"panel");
-    let previous;
+    let previous,pointer;
     function fill(refresh=false) {
       const shown=entries.filter(s=>category(s)===tab && (!item || !bag.field || bag.items.get(s.id)>0));
       const html=`<div class="spellTabs">${keys.map((key,i)=>`<button data-tab="${i}" aria-label="${labels[i]}" style="background-image:${art("control/"+kind+"list/"+key+(tab===i?1:0))}"></button>`).join("")}</div>
@@ -290,7 +302,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
           const required=skill?skillCost(a,s,team).required:0;
           const suffix=required?" · 需 "+required+" 文":s.extra===16?" · 蛊 ×1":"";
           const rank=ranks.get(s.id)??1;
-          let value,note="";
+          let value,note=skill && reason?reason.split(" · ")[0]:"";
           if (item) {
             // Practice has no stock limit except for gu and summon charges.
             value=bag.field?bag.items.get(s.id):s.id===6113?bag.gu:"∞";
@@ -299,10 +311,12 @@ export function battleHud(root,catalog,game,actors,handlers) {
               if (bag.field) note="余"+charges+"次";
               else value=charges+"次";
             } else if (s.id===6230) note="无毒致死";
-          } else value=skill && reason?reason.split(" · ")[0]:cost||"—";
-          return `<div><button data-spell="${s.id}" title="${reason||s.name}${note?" · "+note:""}${suffix} · ${s.target===1||s.target===2?"我方":"敌方"}${[2,4].includes(s.target)?"全体":"单体"}${s.revive?" · 可选存活或倒地队友":""}" data-reason="${reason}" aria-disabled="${!!reason}">
+          } else value=cost||"—";
+          const title=[(reason||s.name)+(item && note?" · "+note:"")+suffix,abilityTarget(s),s.revive?"可选存活或倒地队友":""].filter(Boolean).join(" · ");
+          return `<div><button data-spell="${s.id}" title="${title}" data-reason="${reason}" aria-disabled="${!!reason}">
               <span>${s.name}${note?`<small>${note}</small>`:""}</span><span>${value}</span>${magic?`<span class="simRank">${rank?rank+"级 / "+(a.spellUses?.get(s.id)??0)+"次":"试用 · 1级"}</span>`:""}</button></div>`;
-        }).join("") || (skill?"":"暂无可用招式")}</div>`;
+        }).join("") || (skill?"":"暂无可用招式")}</div>
+        <div class="spellHint" aria-hidden="true"></div>`;
       // A different party member can finish an action while this list is open.
       if (refresh && html===previous) return;
       previous=html;
@@ -311,8 +325,29 @@ export function battleHud(root,catalog,game,actors,handlers) {
       endPreview();
       revision++;
       panel.innerHTML=html;
-      if (offset) panel.querySelector(".spellRows").scrollTop=offset;
+      const rows=panel.querySelector(".spellRows");
+      rows.querySelectorAll("button").forEach((row,i)=>row.setAttribute("aria-description",abilityHint(shown[i])));
+      rows.onpointermove=rows.onpointerover=e=>{
+        if (e.pointerType==="touch") return;
+        pointer=[e.clientX,e.clientY];
+        if (e.type==="pointerover") describeRow(e.target.closest("button"));
+      };
+      rows.onpointerleave=e=>{
+        if (e.pointerType!=="touch") {pointer=null;describeRow(null);}
+      };
+      rows.addEventListener("focusin",e=>{pointer=null;describeRow(e.target);});
+      rows.addEventListener("focusout",()=>describeRow(null));
+      // The pointer can stay still while the wheel or a party member's
+      // queued item use moves a different row underneath it.
+      rows.onscroll=()=>{
+        if (!pointer) return;
+        const row=document.elementFromPoint(...pointer)?.closest("[data-spell]");
+        describeRow(rows.contains(row)?row:null);
+      };
+      if (offset) rows.scrollTop=offset;
       if (focused) panel.querySelector(`[data-spell="${focused}"]`)?.focus({preventScroll:true});
+      if (refresh) rows.onscroll();
+      else pointer=null;
       panel.onchange=null;
       panel.onclick=e=>{
         const b=e.target.closest("button");
@@ -456,6 +491,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
   root.append(preview);
   function endPreview() {
     clearTimeout(press?.timer);
+    if (!preview.hidden) describeRow(null);
     preview.hidden=true;
   }
   function cancelPress() {
@@ -463,6 +499,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
     if (press) {press.invalid=true;press.list=null;}
   }
   function previewRow(row) {
+    describeRow(row);
     preview.hidden=!row;
     if (!row) return;
     const name=row.firstElementChild.textContent;
