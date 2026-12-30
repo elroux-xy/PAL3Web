@@ -53,6 +53,12 @@ export class GameState {
     this.money=0;
     this.swordPurifying=false;
     this.justiceBook=false;
+    this.defeatedMonsters=new Set();
+    this.collectedCorpses=new Set();
+    this.stolenFrom=new Set();
+    this.unreadMonsters=new Set();
+    this.unreadCorpses=new Set();
+    this.unreadThefts=new Set(); // Item IDs, unlike the monster IDs in stolenFrom.
     this.caveWins=0;
     this.waterMagic=false;
     this.swordFlight=null; // No SCE 138 yet. Explicit false must survive reload.

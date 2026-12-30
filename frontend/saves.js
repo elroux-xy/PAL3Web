@@ -1,5 +1,6 @@
 import {gameTime} from "./activity.js";
 import {GameState,storyModels} from "./game-state.js";
+import {carriedCorpses} from "./justice-book.js";
 
 // Numbered keys have always been zero-based. Keep the original auto key too.
 export const slotCount=99;
@@ -155,6 +156,11 @@ function migrate(s,legacy) {
   // Before SCE 109/110, infer only absent flags. Explicit locks take precedence.
   s.swordPurifying??=(s.globals.get(0x8000)??0)>=40100;
   s.justiceBook??=s.globals.get(0x8034)===1;
+  if (!("collectedCorpses" in s)) s.collectedCorpses=carriedCorpses(s.inventory);
+  for (const k of ["defeatedMonsters","collectedCorpses","stolenFrom","unreadMonsters","unreadCorpses","unreadThefts"])
+    if (k in s) for (const id of s[k]) check(integer(id) && id>0);
+  for (const id of s.unreadMonsters??[]) check(s.defeatedMonsters?.has(id));
+  for (const id of s.unreadCorpses??[]) check(s.collectedCorpses.has(id));
   return Object.assign(defaults,s);
 }
 

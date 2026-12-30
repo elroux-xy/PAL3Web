@@ -3,6 +3,7 @@
 import {GameState,positions,slots} from "./game-state.js";
 import {flightAt} from "./flight-progress.js";
 import {SaveError} from "./saves.js";
+import {carriedCorpses} from "./justice-book.js";
 
 const header=0xdc,localeSize=0x1d0,actorSize=0x580,poseSize=28,objectSize=0x290;
 const recipes=[6202,6204,6210,6206,6223,6230,6224,6208];
@@ -116,13 +117,26 @@ function readParty(players,locale,game,state) {
     require(game.items[id] && quantity>0 && !state.inventory.has(id),"物品记录无效 "+id);
     state.inventory.set(id,quantity);
   }
+  state.collectedCorpses=carriedCorpses(state.inventory);
+  require(p+8<=players.byteLength);
   state.money=players.int(p);
   require(state.money>=0,"金钱数值异常");
   const monsters=players.count(p+4,4);
-  p+=8+monsters*4;
+  p+=8;
+  require(p+monsters*4+poseSize+20<=players.byteLength);
+  const ids=new Set(game.monsters.map(m=>m.id));
+  for (let i=0;i<monsters;i++,p+=4) {
+    const id=players.int(p);
+    require(ids.has(id),"ARC 降妖谱怪物编号无效 "+id);
+    state.defeatedMonsters.add(id);
+  }
   const pet=players.part(p,poseSize);
-  p+=poseSize+20; // Star Forest
-  require(p<=players.byteLength);
+  p+=poseSize;
+  const forest=offset=>Array.from({length:10},(_,i)=>players.byte(p+offset+i));
+  state.starForest={active:forest(0),captures:forest(10)};
+  require(state.starForest.active.every(v=>v<=1) &&
+    state.starForest.captures.every((v,i)=>v<=(i<2?30:i<4?20:10)),"ARC 星森记录无效");
+  p+=20;
   // Some earlier writers reserved 20 zero DWORDs. Retail marks even an exhausted set.
   const blank=players.byteLength-p===80 && !new Uint8Array(players.buffer,players.byteOffset+p,80).some(Boolean);
   if (!blank && p<players.byteLength) {

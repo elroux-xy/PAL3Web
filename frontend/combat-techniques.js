@@ -95,7 +95,8 @@ export function succeeds(a,t,s,rng=Math.random) {
   return chance>0 && draw(1024,rng)<round(1024*chance/100);
 }
 
-function steal(pool,bag,items,rng) {
+function steal(target,bag,items,rng) {
+  const pool=target.steal;
   const lines=[],sounds=[];
   if (pool.money) {
     const n=1+draw(pool.money,rng),gain=Math.min(n,maxMoney-bag.money);
@@ -106,10 +107,13 @@ function steal(pool,bag,items,rng) {
   }
   if (pool.item && pool.count) {
     const id=pool.item,n=1+draw(pool.count,rng),held=bag.items.get(id)??0;
-    const gain=Math.min(n,99-(id===6113?bag.gu:held));
+    const gain=Math.max(0,Math.min(n,99-(id===6113?bag.gu:held)));
     pool.count-=n;
     if (id===6113) bag.gu+=gain;
-    if (gain) bag.items.set(id,held+gain);
+    if (gain) {
+      bag.items.set(id,held+gain);
+      if (bag.field) (bag.stolenFrom??=new Set()).add(target.id);
+    }
     sounds.push("wa006");
     lines.push(gain?"得到 "+items[id].name+(gain>1?" "+gain:""):items[id].name+"已达上限，未获得");
   }
@@ -126,7 +130,7 @@ export function weaponHit(a,t,bag,items,rng=Math.random) {
     break;
   }
   if (!a.attackSteal || !t.steal || !probability(a.attackSteal,rng)) return effect;
-  const loot=steal(t.steal,bag,items,rng);
+  const loot=steal(t,bag,items,rng);
   return {...loot,status:[effect?.status,loot.status].filter(Boolean).join("、"),
     sounds:[...(effect?.sounds??[]),...loot.sounds]};
 }
@@ -135,7 +139,7 @@ export function techniqueHit(a,t,cmd,bag,items,rng=Math.random) {
   const s=cmd.spell,revived=!t.hp && s.revive;
   if (t.escaped || !t.hp && !revived) return null;
   if (!succeeds(a,t,s,rng) || t.away && cmd.range==="single" && !s.revive) return {amount:0};
-  if (s.id===4101) return steal(t.steal,bag,items,rng);
+  if (s.id===4101) return steal(t,bag,items,rng);
   if (has(t,22) && s.id!==4401 && s.id!==4404) return {amount:0};
   const pending=t.pending;
   if (revived) tickBonuses(t,true);
