@@ -18,7 +18,7 @@ function placeRow(placed,x,start,w,h,top) {
 
 // Resolve the whole frame together. The HUD already accounts for the
 // cutout and folded bars. Keep everything in untransformed CSS pixels.
-export function layoutNumbers(canvas,frame) {
+export function layoutNumbers(canvas,frame,size=1) {
   if (!frame.length) return;
   const screen=canvas.parentElement,hud=screen.querySelector("#battleHud")??screen;
   const width=screen.clientWidth,height=screen.clientHeight;
@@ -41,8 +41,8 @@ export function layoutNumbers(canvas,frame) {
   for (const e of frame) {
     const anchor=e.x*width;
     const min=left+e.width/2,max=right-e.width/2;
-    let x=clamp(anchor+e.scatter,min,max);
-    const start=clamp(e.y*height-e.rise+e.center-e.height/2,top,bottom-e.height);
+    let x=clamp(anchor+e.scatter*size,min,max);
+    const start=clamp(e.y*height-e.rise*size+e.center-e.height/2,top,bottom-e.height);
     let y=placeRow(placed,x,start,e.width,e.height,top);
     // A shallow landscape viewport can run out of rows. Try one adjacent
     // column on each side, keeping the projected anchor if all are full.

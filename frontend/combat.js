@@ -70,6 +70,8 @@ export async function createSimulator(api) {
     for (const a of allies) {
       a.ai=profileOf(a);
       if (!options.field) a.lastOrder=practiceOrder.get(a.role);
+      // A cure followed by the same poison is still a new, battle-only state.
+      else for (const [id,state] of a.states) if (id<5) state.fromField=true;
     }
     for (const a of allies) if (a.moneyShield) {
       a.wallet=bag;
@@ -922,7 +924,7 @@ export async function createSimulator(api) {
               commitBattleFavor(state,a);
               if (a.sword) state.swordEnergy=a.sword.energy;
               m.current=[a.hp,a.sp,a.mp];
-              m.conditions=new Set([...a.states.keys()].filter(id=>id<5));
+              m.conditions=new Set([...m.conditions].filter(id=>a.states.get(id)?.fromField));
               if (!m.conditions.has(m.poison?.id)) delete m.poison;
               m.levels=a.level-game.heroes[a.role].level;
               m.progress=a.experience-catalog.experience[a.level];
