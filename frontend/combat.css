@@ -124,7 +124,10 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
 #battleHud #simWheel button,#battleHud #simWheel button:hover{width:46px;height:46px;background-position:bottom left;background-image:var(--base);border-radius:50%}
 #battleHud #simWheel button:is(:hover,:focus-visible){background-image:var(--over)}
 #battleHud #simWheel button:active{background-image:var(--down)}
-#battleHud #simCancel{bottom:calc(118px * var(--unit));right:2%;color:white;border:1px solid #87c3bd;border-radius:5px;background:#062c30d9;padding:5px 15px;z-index:3}
+#battleHud :is(#simCancel,#simFormationOK){bottom:calc(118px * var(--unit));right:2%;color:white;border:1px solid #87c3bd;border-radius:5px;background:#062c30d9;padding:5px 15px;z-index:3}
+#battleHud #simFormationOK:not([hidden]),#battleHud #simFormationOK:not([hidden])+#simCancel{width:76px;min-height:44px}
+#battleHud #simFormationOK{color:#fff2b9;border-color:#e3c982}
+#battleHud #simFormationOK:not([hidden])+#simCancel{right:calc(2% + 86px)}
 #battleHud .lineupPanel button{width:40px;height:38px;background-position:left bottom;touch-action:none;border-radius:50%}
 #battleHud .dragFace{position:absolute;width:40px;height:38px;background-position:left bottom;pointer-events:none;filter:drop-shadow(0 0 6px #ffee91)}
 #battleHud .lineupPanel button:is(:hover,.held,.over){background-position:left bottom;box-shadow:0 0 10px 4px #fffca8;filter:brightness(1.3)}

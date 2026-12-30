@@ -131,13 +131,13 @@ def record(raw, j, base, layers):
     if behaviour == 2 and 0 < count <= 16:
         points = (unpack_from("<3f",raw,j+136+12*i) for i in range(count))
         route = [p for p in points if all(map(isfinite, p))]
-    speed = unpack_from("<I",raw,j+336)[0] or 80
+    no_turn, loop, speed = unpack_from("<3I",raw,j+328)
+    speed = speed or 80
     if hostile and (field := fields(base).get(monster)):
         speed = (0,30,50,100)[min(field["walkLevel"],3)] if field["rangeLevel"] else 0
     pos = [x,y,z]
     legacy = {}
     if behaviour != 3:
-        no_turn = unpack_from("<I",raw,j+328)[0]
         level, pos = resolve_spawn(layers,level,pos,route,hostile,no_turn)
         if hostile and (pos[0],pos[2]) != (x,z):
             legacy["authoredSpawn"] = [x,y,z]
@@ -146,9 +146,15 @@ def record(raw, j, base, layers):
         if abs(height-pos[1])>.001:
             legacy = dict(oldHeight=pos[1])
         pos = [x,height,z]
-    return dict(**legacy, actorId=raw[j], role=role, hostile=hostile, monster=monster, enemyCount=raw[j+128],
-                behaviour=behaviour, speed=speed, route=route, level=level, pos=pos, yaw=yaw,
-                npc=True, pitch=0, dormant=not active, script=script, initial=text(100,16))
+    obj = dict(**legacy, actorId=raw[j], role=role, hostile=hostile, monster=monster, enemyCount=raw[j+128],
+               behaviour=behaviour, speed=speed, route=route, level=level, pos=pos, yaw=yaw,
+               npc=True, pitch=0, dormant=not active, script=script, initial=text(100,16))
+    # Hold and NoTurn are independent. Q12/11 has only the former.
+    if no_turn:
+        obj["noTurn"] = True
+    if behaviour == 3:
+        obj["loopAction"] = bool(loop)
+    return obj
 
 
 def populate(scene, raw, start, count, layers, base, sce, info, journey,
@@ -189,20 +195,26 @@ def populate(scene, raw, start, count, layers, base, sce, info, journey,
                 op == 28 and a == [actor,1] for _,op,a in ops)):
             continue
         idle, walk = actions(role, action_files(base,role))
-        fixed = bool(obj["route"])
-        initial = obj.pop("initial")
-        key = next((key for code in dict.fromkeys((idle if fixed else initial,idle,"c01","z1","z2","b"))
+        patrol = bool(obj["route"])
+        initial = obj["initial"] if obj["behaviour"] == 3 else obj.pop("initial")
+        key = next((key for code in dict.fromkeys((idle if patrol else initial,idle,"c01","z1","z2","b"))
                     if code and (key := model(role,code))), None)
         if not key:
             missing.add("role/"+role)
             continue
         obj["key"] = key
-        if fixed or obj["hostile"]:
+        if patrol or obj["hostile"]:
             obj.update(idle=key, idleAction=idle, walkAction=walk)
             if obj["speed"] or obj["hostile"]:
                 obj["walk"] = model(role,walk)
-            if fixed and obj["speed"] and obj.get("walk"):
+            if patrol and obj["speed"] and obj.get("walk"):
                 obj["key"] = obj["walk"]
+        elif journey and obj["behaviour"] == 3:
+            # Q06/1250 releases a scene-only actor without requesting a
+            # replacement clip. Supply the idle for RoleEndAction (221).
+            commands = blocks.get(obj["script"], ("", []))[1]
+            if any(op in (71,221) and args[0]==actor for _,op,args in commands):
+                obj["idle"] = model(role,idle)
         obj["talk"] = scene_scripts.dialogue(blocks,obj.pop("script"),base)
         if preview:
             obj["poses"] = {a[1].lower():model(role,a[1].lower()) for _,op,a in ops

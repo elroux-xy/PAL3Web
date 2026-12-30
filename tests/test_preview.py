@@ -1,16 +1,42 @@
 """Offline source checks, including a machine without installed game data."""
 import json
+import struct
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from pal3.assets import model_bundle, resource_packs
+from pal3.game import spell_effects
+from pal3.world import scene_npcs
 
 import server
 
 
 class PreviewTests(unittest.TestCase):
+    def test_pose_flags_are_independent(self):
+        raw = bytearray(340)
+        struct.pack_into("<I", raw, 88, 3)
+        raw[100:104] = b"POSE"
+        for locked, loop in [(0, 1), (1, 0), (1, 1)]:
+            struct.pack_into("<II", raw, 328, locked, loop)
+            actor = scene_npcs.record(raw, 0, None, [])
+            self.assertEqual(actor["initial"], "pose")
+            self.assertEqual(actor["loopAction"], bool(loop))
+            self.assertEqual(actor.get("noTurn", False), bool(locked))
+
+    def test_delayed_sound_within_group(self):
+        def task(number, delay, length):
+            data = [0] * 20
+            data[0], data[1], data[19] = number, delay, length
+            return None, data
+
+        late = task(5, 2, 1)
+        on_time = task(5, 2, 3)
+        cues = spell_effects.audio_cues
+        self.assertEqual(list(cues([late, late, task(6, 4, 1)], 2)), [(2, "wd005")])
+        self.assertEqual(list(cues([late, on_time, on_time], 3)), [(2, "wd005")] * 2)
+
     def test_local_only(self):
         self.assertEqual(server.HOST, "127.0.0.1")
         paths = {route.path for route in server.app.routes}

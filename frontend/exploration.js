@@ -10,6 +10,31 @@ export function tilePoint(layer,[x,z]) {
   return new THREE.Vector3(layer.x+(x+.5)*TILE,0,layer.z+(z+.5)*TILE);
 }
 
+// Only the automatic greeting is optional. SCE can still turn or move
+// either actor, and can reinstate the original loop after a release (Q12).
+export function faceSpeaker(n,player,pose=n.userData.previewPose) {
+  const {noTurn,behaviour,initial,loopAction,currentKey,key}=n.userData;
+  if (noTurn) return;
+  if (behaviour===3) {
+    if (pose?.loopCount===-2) return;
+    const original=pose ? pose.action===initial && (loopAction?pose.loopCount===-1:pose.pausedPose) : currentKey===key;
+    if (original) {
+      if (!loopAction) (pose??n).playScenePose?.();
+      return;
+    }
+  }
+  const dx=player.x-n.position.x,dz=player.z-n.position.z;
+  if (Math.hypot(dx,dz)<.001) return;
+  n.talkYaw=n.rotation.y;
+  n.rotation.y=Math.atan2(dx,dz);
+}
+
+export function endSpeaker(n) {
+  n.userData.speaking=false;
+  if (n.talkYaw!=null && n.visible) n.rotation.y=n.talkYaw;
+  delete n.talkYaw;
+}
+
 export function exploration(world,catalog,leave) {
   const {info,layers,people}=world;
   const exits=world.exits.filter(e=>catalog.some(s=>s.city===e.target.city && s.code===e.target.code));
@@ -92,10 +117,7 @@ export function exploration(world,catalog,leave) {
   }
   const visits=new Map();
   function end() {
-    if (speaking) {
-      speaking.actor.rotation.y=speaking.yaw;
-      speaking.actor.userData.speaking=false;
-    }
+    if (speaking) endSpeaker(speaking.actor);
     speaking=null;
     $("conversation").hidden=true;
     $("worldCanvas").focus({preventScroll:true});
@@ -107,11 +129,10 @@ export function exploration(world,catalog,leave) {
       const {talk,actorId}=nearby.userData;
       const visit=visits.get(actorId) || 0;
       visits.set(actorId,visit+1);
-      speaking={actor:nearby,yaw:nearby.rotation.y,lines:talk.pages[visit%talk.pages.length],index:0};
+      speaking={actor:nearby,lines:talk.pages[visit%talk.pages.length],index:0};
       nearby.userData.speaking=true;
       hero.face(nearby.position);
-      const p=hero.root.position;
-      nearby.rotation.y=Math.atan2(p.x-nearby.position.x,p.z-nearby.position.z);
+      faceSpeaker(nearby,hero.root.position);
       $("speak").hidden=true;
       $("conversation").hidden=false;
     }

@@ -51,7 +51,7 @@ import {playTimer,writeSlot,temporaryWriter,SaveError,validateStorySave} from ".
 import {gameMenu} from "./game-menu.js";
 import {ground,travel,TILE} from "./navigation.js";
 import {correctEdge,recoverPlayer,unavailable} from "./player-recovery.js";
-import {tilePoint} from "./exploration.js";
+import {tilePoint,faceSpeaker,endSpeaker} from "./exploration.js";
 import {fieldHud} from "./field-hud.js";
 import {fieldMonsters} from "./field-monsters.js";
 import {battlePreload} from "./battle-preload.js";
@@ -633,16 +633,15 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     guards=world.people.children.filter(n=>area.guards?.includes(n.userData.actorId));
     for (const guard of guards) guard.userData.guard=true;
     for (const n of world.people.children) {
-      const {actorId,role}=n.userData;
+      const {actorId,role,behaviour,initial,loopAction}=n.userData;
       if (state.cleared.has(mapKey+":n"+actorId)) n.visible=false;
       if (area.sideActors?.[actorId]===role || resources.actions[role]?.z1 && (n.userData.hostile || mapKey==="q01_yn02" || mapKey==="q01_x" && actorId<=13 ||
           mapKey==="q05_q05" && actorId===11)) {
         const clip=actors.make(role);
         clip.setHD(hdModels);
-        // Captives, the sleeping stand-in and the injured disciple start in their SCN poses.
-        if (cityId==="q02" || mapKey==="q14_q14" && actorId===34 || mapKey==="q17_n04" || mapKey==="m06_3" && actorId===11 ||
-            cityId==="q07" && role==="210" || mapKey==="q10_q10" && actorId===12)
-          clip.play(n.userData.key.split("/").pop().split(".")[0],-2);
+        // Set up dormant stand-ins too. Entry scripts run before saved
+        // transforms are restored and may replace this pose (Q07/N02).
+        if (behaviour===3 && initial) clip.scenePose(initial,loopAction);
         for (const child of n.children) child.visible=false;
         n.add(clip.root);
         sceneCast.set(actorId,{root:n,clip,play:clip.play,set auto(value){clip.auto=value;}});
@@ -1085,6 +1084,9 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (op===72 && mapKey==="q03_n03" && vm.script===441 && x===272 && npc(11)?.userData.role==="272")
       return showEmoji(actor(11),y);
     if ([20,21,22,23,24,28,29,71,72,135,136,201,207,208,203,210,214,221].includes(op) && !actor(x)) return;
+    // Once the script takes over the speaker's transform, keep its result.
+    if (nearby?.talkYaw!=null && [20,21,23,24,28,201,208,209,210,214].includes(op) &&
+        actor(x)?.root===nearby) delete nearby.talkYaw;
     // Earth Orb 2101 selects the scene frame after loading the entrance.
     // The inventory has already closed by the time the script runs.
     if (op===102 && x===0) return;
@@ -2548,8 +2550,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       nearby=t.npc;
       if (nearby.userData.hostile) return trigger(null,()=>fight(t.npc));
       const a=nearby.position,b=player.root.position;
-      player.root.rotation.y=Math.atan2(a.x-b.x,a.z-b.z);
-      nearby.rotation.y=player.root.rotation.y+Math.PI;
+      if (dist(a,b)>.001) player.root.rotation.y=Math.atan2(a.x-b.x,a.z-b.z);
+      faceSpeaker(nearby,b,sceneCast.get(nearby.userData.actorId)?.clip);
     }
     if (t.kind===42) {
       if (!allowed(t)) return;
@@ -2848,7 +2850,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     } catch(e) {if (vm===script) fail(e);}
     finally {
       if (townCast===script) townCast=null;
-      if (speaker) speaker.userData.speaking=false;
+      if (speaker) endSpeaker(speaker);
     }
   }
   function storyMachine() {
@@ -3601,8 +3603,13 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         talkPost:talkPost ? {position:talkPost.root.position.toArray(),yaw:talkPost.root.rotation.y} : undefined,
         controlledRole:playerRole(),fieldForm,petMode:followSnow ? 1 : Number(actors.get(5).root.visible)*2,
         snow:!!snowfall?.root.visible,flowerSkin:actors.get(5).skinName,
-        npcs:world.people.children.map(n=>[n.userData.actorId,n.visible,n.rotation.y,n.position.toArray(),
-          n.userData.talk.script,n.userData.level,n.patrol?.save(),n.fieldAI?.save()]),
+        npcs:world.people.children.map(n=>{
+          const {actorId,talk,level,behaviour}=n.userData;
+          const row=[actorId,n.visible,n.rotation.y,n.position.toArray(),talk.script,level,n.patrol?.save(),n.fieldAI?.save()];
+          const pose=n.visible && behaviour===3 && sceneCast.get(actorId)?.clip.savedPose();
+          if (pose) row.push(pose);
+          return row;
+        }),
         stage:$("storyStage").textContent,shot,center:center.toArray(),follow,
         triggers:data.triggers,toggles,roomLoop:sounds.roomLoop,zone:lockZone?.id,elapsed,song,
         script:vm.script,offset:vm.offset,locals:vm.locals,
@@ -3635,7 +3642,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
           const n=npc(id);
           if (n) n.visible=visible;
         }
-        for (const [id,visible,yaw,xyz,script,floor,route,motion] of scene.npcs??[]) {
+        for (const [id,visible,yaw,xyz,script,floor,route,motion,pose] of scene.npcs??[]) {
           const n=npc(id);
           if (!n) continue;
           n.visible=visible;n.rotation.y=yaw;n.position.fromArray(xyz);
@@ -3647,6 +3654,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
           if (scene.arcHeld && world.layers[floor]) n.position.y=ground(world.layers[floor],xyz[0],xyz[2])??xyz[1];
           n.patrol?.reset(route);
           n.fieldAI?.restore(motion);
+          if (visible && pose && n.userData.behaviour===3) sceneCast.get(id)?.clip.restorePose(pose);
         }
         data.triggers={...structuredClone(initialTriggers),...scene.triggers};
         if (inRoom()) {

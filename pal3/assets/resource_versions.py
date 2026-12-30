@@ -84,7 +84,7 @@ def manifest(root, game, packs, sounds):
         "story": tag(DATA, base, by_name.get("q01"), "emitter-positions-1"),
         "title/menu": tag(DATA, base), "title/ski": tag(world, "ski-bounds-1"), "title/cave": tag(world, "story-callbacks-1"),
         "camp": tag(DATA, SCENE, base), "combat": tag(DATA, SCENE, base, "water-2"),
-        "combat/spells": tag(world, "journey-3"),
+        "combat/spells": tag(world, "journey-3", "delayed-audio-1"),
         "tracks": tag(DATA, by_name.get("music"), fingerprint(root/"titles.json")),
     }
     for i, path in enumerate(packs):
@@ -143,6 +143,10 @@ def manifest(root, game, packs, sounds):
                 result[f"pol/{i}"] = tag(result[f"pol/{i}"], "roof-diffuse-1")
             if name in {"q01", "q05", "q07"}:
                 version = tag(version, "conditional-music-exits-1")
+            if name.startswith("q") or name in {"m01","m06","m09","m10","m17","m19","m20","m22"}:
+                version = tag(version, "scn-talk-pose-1")
+            if name == "q06":
+                version = tag(version, "release-scene-pose-1")
             result[f"scene/{i}"] = tag(version, "atlas-gates-1", DATA, i, name, source, base)
     for key, path in sounds.items():
         result[f"story/sound/{Path(key).stem}"] = fingerprint(path)

@@ -545,15 +545,23 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
       let current;
       function pose(key) {
         if (!key || current===key) return;
-        if (!poses.has(key)) {
+        // Actors sharing a file can be at different frames of a one-shot
+        // greeting. Only those paused SCN poses need a private buffer.
+        const paused=obj.loopAction===false && !obj.previewPose && key===obj.key && lazyMotions.has(key);
+        const source=paused?n:key;
+        let motion=motions.get(key);
+        if (!poses.has(source)) {
           const model=build(lazyModels.get(key),maps,null,enabled);
-          poses.set(key,model);
-          if (lazyMotions.has(key)) motions.set(key,actorMotion(model,lazyMotions.get(key)));
+          poses.set(source,model);
+          if (lazyMotions.has(key)) {
+            motion=actorMotion(model,lazyMotions.get(key));
+            if (paused) pauseScenePose(n,motion);
+            else motions.set(key,motion);
+          }
         }
         if (!parts.has(key)) {
-          const meshes=poses.get(key).children.map(mesh=>mesh.clone());
+          const meshes=poses.get(source).children.map(mesh=>mesh.clone());
           parts.set(key,meshes);
-          const motion=motions.get(key);
           if (motion?.clip && Object.hasOwn(roleNames,obj.role)) {
             const files=lazyModels.get(key).map(part=>filenames[part.material]);
             partyPoses.push(partyPose(n,meshes,motion,files,key,lazyMotions.get(key).groups));
@@ -570,6 +578,18 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
         routes.push(n);
       }
       people.add(n);
+    }
+    function pauseScenePose(n,sample) {
+      sample(0);
+      if (n.userData.noTurn || !sample.clip) return;
+      const last=(sample.clip.duration-1)/sample.clip.hz;
+      let start;
+      n.playScenePose=()=>{start=previous;};
+      props.push(time=>{
+        if (start==null || !n.visible || n.userData.currentKey!==n.userData.key) return;
+        sample(Math.min(last,Math.max(0,time-start)));
+        if (time-start>=last) start=null;
+      });
     }
     const instances=prepare && data.npcInit?await prepare(data,layers):data.instances;
     if (!active()) {dispose();return;}

@@ -135,6 +135,32 @@ def attack_modes(pack, skills):
             for s in skills if 901 <= s["id"] <= 933 and (s["adds"] or s["special"] == 1)}
 
 
+def audio_cues(tasks, duration):
+    """Keep authored layers, filling gaps only within this node's own group."""
+    slots = []
+    covered = set()
+    for _, t in tasks:
+        for slot, delay in ((0, 1), (2, 3), (8, 10), (11, 12)):
+            number = round(t[slot])
+            if not 0 < number < 1000:
+                continue
+            key = (t[18], number, t[delay])
+            late = t[delay] > t[19]
+            slots.append((key, late))
+            if not late:
+                covered.add(key)
+    # A longer task later in the file may already play the cue (group 437).
+    # Match the raw start and delay before rounding to presentation time.
+    for key, late in slots:
+        start, number, delay = key
+        at = max(0, start) + max(0, delay)
+        if late:
+            if at > duration or key in covered:
+                continue
+            covered.add(key)
+        yield at, f"wd{number:03}"
+
+
 def group_reader(pack, data, camera, sounds):
     """Expand the native callback tree for both attached and one-shot effects."""
     types = {data[i+36:i+40]: i for i in range(0, 1324*280, 280) if data[i+212] == 1}
@@ -147,15 +173,17 @@ def group_reader(pack, data, camera, sounds):
         remaining -= count+1
         if count > 16 or remaining < 0:
             raise ValueError("Too many effect nodes")
+        # Each callback opens its own clock. Collect valid tasks first so
+        # even the first audio node can see the group's last local frame.
+        entries = []
+        duration = 0
         for n in range(count):
             key = data[base+4+4*n:base+8+4*n]
             i = types[key]
             kind = CLASSES.get(unpack_from("<I", data, i)[0])
             if not kind:
                 continue
-            path = text(data, i+40, 128)
-            pos = [a+b for a, b in zip(offset, unpack_from("<3f", data, i+184))]
-            tasks = []
+            timeline = []
             for j in range(8):
                 k = base+68+(n*8+j)*124
                 if data[k+88] != 1:
@@ -163,20 +191,29 @@ def group_reader(pack, data, camera, sounds):
                 t = unpack_from("<20fif", data, k)
                 if not all(map(isfinite, t)) or not 0 <= t[19] <= 600:
                     raise ValueError("Invalid effect task")
+                timeline.append((k, t))
+                duration = max(duration, max(0, t[18])+t[19])
+            if timeline:
+                entries.append((i, kind, timeline))
+
+        if entries:
+            task_end = max(task_end, start+duration)
+        for i, kind, timeline in entries:
+            path = text(data, i+40, 128)
+            if kind == "audio":
+                if path == "wd":
+                    for at, sound in audio_cues(timeline, duration):
+                        sounds.add(sound)
+                        cues.append(dict(at=round(1000*(start+at)), sound=sound))
+                continue
+            pos = [a+b for a, b in zip(offset, unpack_from("<3f", data, i+184))]
+            tasks = []
+            for k, t in timeline:
                 at = start+max(0, t[18])
-                # Audio and callback tasks remain live after their last cue.
-                task_end = max(task_end, at+t[19])
                 if kind == "callback":
                     for slot, axes in ((0, (1, 2, 3)), (8, (10, 11, 12)), (5, (6, 7, 9)), (14, (15, 16, 17))):
                         if t[slot]:
                             group(round(t[slot]), at, [a+t[b] for a, b in zip(pos, axes)], stack+(index,))
-                elif kind == "audio" and path == "wd":
-                    for slot, delay in ((0, 1), (2, 3), (8, 10), (11, 12)):
-                        number = round(t[slot])
-                        if 0 < number < 1000 and t[delay] <= t[19]:
-                            sound = f"wd{number:03}"
-                            sounds.add(sound)
-                            cues.append(dict(at=round(1000*(at+max(0, t[delay]))), sound=sound))
                 elif kind == "movie":
                     number = round(t[0])
                     if path != "2deffect/t" or not 102 <= number <= 108:
@@ -197,7 +234,7 @@ def group_reader(pack, data, camera, sounds):
                                    opacity=t[14], weapons=t[15:17], face=bool(data[k+89]),
                                    yaw=unpack_from("<f", data, k+92)[0], blade=t[20] > 0)
                     controls.append(cue)
-                elif kind != "audio":
+                else:
                     tasks.append(dict(at=round(at, 5), duration=t[19], move=t[1:4], spin=[t[10], t[11]+
                                       (t[4] if kind == "quad" else 0), t[12]], orbit=t[5:10], color=t[14:18],
                                       stretch=[t[0], unpack_from("<f", data, k+92)[0], t[21]],

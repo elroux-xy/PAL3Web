@@ -3,7 +3,7 @@ import {fullscreenButton,movieBackdrop} from "./fullscreen.js";
 import {menuScrollFeedback} from "./menu-scroll.js";
 import {assetURL} from "./resources.js";
 import {modelSelector} from "./model-quality.js";
-import {battleOrders,attack,aimed,abilityOrder,automaticBit,profileOf,globalProfile,costsTurn,rememberOrder} from "./combat-orders.js";
+import {battleOrders,attack,aimed,abilityOrder,manualTarget,automaticBit,profileOf,globalProfile,costsTurn,rememberOrder} from "./combat-orders.js";
 import {weaponHit,itemDenial,consumeBattleItem,commandDenial,lootHint,payTechnique,skillDenial,techniqueHit} from "./combat-techniques.js";
 import {comboCommand,comboHit} from "./combat-combo.js";
 import {has,applyStates,physicalState} from "./combat-status.js";
@@ -153,12 +153,12 @@ export async function createSimulator(api) {
       cue.onended=cue.onerror=()=>cues.delete(cue);
       cue.play().catch(()=>cues.delete(cue));
     }
-    let draft,mode="idle",intent,anchor,selection=[],rankMenu,formationSlots,moving=false;
+    let draft,mode="idle",intent,anchor,selection=[],rankMenu,formation;
     let lastFrame,carry=0,lastEnemy=-Infinity,noticeUntil=0,queued=null;
     const automated=a=>auto.checked || !!(a.ai&automaticBit);
     const allAuto=()=>allies.filter(alive).every(automated);
     const cancelRepeat=()=>{queued=null;};
-    const hud=battleHud($("battleHud"),catalog,game,actors,{command,ability,hover,confirm,cancel,navigate,swap,ground,chooseGuard,commitGuard,
+    const hud=battleHud($("battleHud"),catalog,game,actors,{command,ability,hover,confirm,cancel,navigate,swap,commitFormation,ground,chooseGuard,commitGuard,
       shortcut,cancelRepeat,stopAuto,commitStrategy,sound:sounds.play,bag,reject});
     function reject(reason) {sounds.play("wa004");notify(reason);}
     function showBag() {
@@ -176,6 +176,7 @@ export async function createSimulator(api) {
     }
     function finish(win,timeout=false) {
       if (ended) return;
+      if (formation) closeFormation(true);
       ended=true;
       stopMovie?.();
       if (win && !timeout) for (const a of foes) if (!a.escaped) a.hp=0;
@@ -229,6 +230,7 @@ export async function createSimulator(api) {
       }
     }
     function clear() {
+      if (formation) closeFormation(true);
       cancelRepeat();
       mode="idle";
       active=intent=anchor=null;
@@ -309,7 +311,7 @@ export async function createSimulator(api) {
       hud.page(mode,active);
       aim.hidden=false;
       target.replaceChildren(...valid.map(a=>new Option(name(a),a.index)));
-      hover(valid.includes(preferred)?preferred:valid[0]);
+      hover(valid.includes(preferred)?preferred:manualTarget(active,cmd,valid));
     }
     function confirm(a) {
       if (mode!=="target" || !available().includes(a)) return;
@@ -334,38 +336,54 @@ export async function createSimulator(api) {
     function cancel() {
       cancelRepeat();
       if (!active && allAuto()) return stopAuto();
-      if (!active || moving) return;
+      if (!active) return;
       sounds.play("wa003");
       if (mode==="protect") stage.mark();
-      if (mode==="formation") {
-        stage.formation(false);
-        if (allies.some((a,i)=>a.element!==formationSlots[i])) {
-          spendTurn(active);
-          notify(active.name+" 换阵 · 本次行动结束");
-          clear();
-        } else commands(active);
-      } else if (mode==="target" && intent.spell) openList(rankMenu);
+      if (formation) closeFormation(true);
+      if (mode==="target" && intent.spell) openList(rankMenu);
       else commands(active);
     }
+    function formationChanged() {
+      return [...formation].some(([a,original])=>a.element!==original.element);
+    }
+    function closeFormation(restore) {
+      if (restore) {
+        for (const [a,original] of formation) Object.assign(a,original);
+        stage.relocate(formation.keys(),true);
+      }
+      formation=null;
+      stage.formation(false);
+    }
+    function commitFormation() {
+      if (!formation || stage.moving) return;
+      sounds.play("wa003");
+      const changed=formationChanged();
+      closeFormation(!changed);
+      if (!changed) return commands(active);
+      spendTurn(active);
+      notify(active.name+" 换阵 · 本次行动结束");
+      clear();
+    }
     async function swap(from,to) {
-      if (moving || mode!=="formation") return;
+      if (stage.moving || !formation) return;
       const first=allies.find(a=>a.element===from),second=allies.find(a=>a.element===to);
       if (!first?.hp || (second && !second.hp)) return;
       if ([first,second].some(a=>a && [13,16,17,18].some(id=>has(a,id)))) {
         sounds.play("wa004");notify("定、眠、乱、狂状态不能换位");return;
       }
       const changed=[first,second].filter(Boolean);
-      moving=true;
       for (const a of changed) {
+        // Save each actor's actual home once. Never rewind a hit or a chant.
+        const {element,slot,x,z,angle}=a;
+        if (!formation.has(a)) formation.set(a,{element,slot,x,z,angle});
         a.element=a===first?to:from;
         a.slot=allySlot(a.element,options.arena.element);
         [a.x,a.z]=home(catalog,a.slot);
       }
       hud.redraw();
-      hint(allies.some((a,i)=>a.element!==formationSlots[i])?"阵位已变 · 收阵消耗本次行动":"已恢复原阵位 · 不消耗行动");
+      hint(formationChanged()?"收阵消耗本次行动 · 取消恢复原阵位":"已恢复原阵位 · 不消耗行动");
       try {await stage.move(changed);}
       catch(e){if (!ended) fail(e);}
-      finally {moving=false;}
     }
     function openList(kind) {
       if (mode!=="target") sounds.play("wa003");
@@ -380,7 +398,7 @@ export async function createSimulator(api) {
       select(abilityOrder(kind,s,rank));
     }
     function shortcut(repeat) {
-      if (ended || cinematic || loading || moving || allAuto() || !["idle","command"].includes(mode)) return;
+      if (ended || cinematic || loading || stage.moving || allAuto() || !["idle","command"].includes(mode)) return;
       cancelRepeat();
       if (repeat && (!active || active.reacting)) {
         queued={actor:active};
@@ -429,11 +447,11 @@ export async function createSimulator(api) {
       } else if (key==="lineup") {
         sounds.play("wa003");
         mode="formation";
-        formationSlots=allies.map(x=>x.element);
+        formation=new Map();
         stage.mark();
         stage.formation(true);
         hud.formation(a);
-        hint("拖动或依次点击两个阵位 · 收阵时按最终站位结算");
+        hint("拖动或依次点击两个阵位 · 收阵确认 · Esc 取消");
       } else if (key==="ai") {
         mode="strategy";
         hud.strategy(a);
@@ -558,10 +576,11 @@ export async function createSimulator(api) {
         return [{amount:0,status:requests.length?"唤妖":""}];
       }
       if (special===25) {
-        const hits=scatter(allies,catalog,options.arena.element,cmd,moving);
+        const hits=scatter(allies,catalog,options.arena.element,cmd,stage.moving);
         if (hits.some(hit=>hit.status)) {
-          if (mode==="formation") {stage.formation(false);commands(active);}
+          if (formation) {closeFormation(false);commands(active);}
           stage.relocate(allies);
+          if (mode==="target") select(intent,anchor);
         }
         return hits;
       }
@@ -840,7 +859,7 @@ export async function createSimulator(api) {
     target.onchange=()=>hover(actors[+target.value]);
     $("simConfirm").onclick=()=>confirm(anchor);
     auto.onchange=()=>{
-      if (mode==="formation") {auto.checked=false;notify("请先收阵");return;}
+      if (mode==="formation") {auto.checked=false;notify("请先收阵或取消");return;}
       cancelRepeat();
       if (active && auto.checked) clear();
       syncAuto();
