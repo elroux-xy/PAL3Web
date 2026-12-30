@@ -2,7 +2,7 @@ import {node,decorateFrame} from "./native-ui.js";
 import {fieldPanel} from "./field-panel.js";
 import {appraise} from "./appraisal.js";
 import {shop} from "./shop.js";
-import {TILE,RADIUS,terrain,sceneryStep,stepAt} from "./navigation.js";
+import {TILE,RADIUS,terrain,sceneryStep,stepAt,fits} from "./navigation.js";
 import {walkOff} from "./maze-jump.js";
 import {tilePoint} from "./exploration.js";
 
@@ -64,15 +64,22 @@ export function findPath(layer,p,request,people,jumps) {
   // Repeated mouse commands should not keep taking the first diagonal of
   // equally short BFS routes. Prefer a clear line, then route around obstacles.
   if (request.direct && !prop) {
-    const dx=Math.round(x)-sx,dz=Math.round(z)-sy,n=Math.max(Math.abs(dx),Math.abs(dz));
+    // A held pointer follows the camera. Re-aiming at tile centres on every
+    // refresh makes an oblique walk alternate between straight and diagonal.
+    const {held,pos}=request;
+    const dx=held?pos[0]-p.x:Math.round(x)-sx,dz=held?pos[2]-p.z:Math.round(z)-sy;
+    const n=held?Math.ceil(Math.hypot(dx,dz)/4):Math.max(Math.abs(dx),Math.abs(dz));
     let a=sx,b=sy;
     const line=[];
     for (let i=1;i<=n;i++) {
-      const u=sx+Math.round(i*dx/n),v=sy+Math.round(i*dz/n);
+      const sample=held && p.clone().set(p.x+i*dx/n,0,p.z+i*dz/n);
+      const [u,v]=held?grid(layer,sample):[sx+Math.round(i*dx/n),sy+Math.round(i*dz/n)];
       if (pit(u,v) || !sceneryStep(layer,a+b*w,u+v*w) || !valid(u,v) || Math.abs(H[u+v*w]-H[a+b*w])>limit(u,v) ||
           (a!==u && b!==v && !corner(a,b,u,v))) break;
-      const point=tilePoint(layer,[u,v]);
+      const point=sample || tilePoint(layer,[u,v]);
+      if (held && !fits(layer,point.x,point.z,H[a+b*w],line.at(-1)??p)) break;
       point.y=terrain(layer,point.x,point.z);
+      if (held && layer.contacts?.some(o=>o.solid && o.distance(point.x,point.y,point.z)<RADIUS)) break;
       line.push(point);
       a=u;b=v;
     }

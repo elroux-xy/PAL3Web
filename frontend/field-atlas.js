@@ -345,7 +345,8 @@ export function fieldAtlas(view,button,leader,host) {
     if (!root.hidden || !host.ready() || !canLead()) return;
     const id=nextLeader(host.party(),host.current());
     if (id==null) return;
-    host.cancel();host.change(id);
+    // Unlike opening the atlas, cycling the leader leaves live input held.
+    host.change(id);
   }
   button.onclick=toggle;leader.onclick=cycle;
   form.onclick=()=>{
@@ -372,7 +373,9 @@ export function fieldAtlas(view,button,leader,host) {
     }
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
         e.target.matches?.("input,select,textarea,[contenteditable]")) return;
-    if (e.code==="KeyM" || e.code==="Tab" && !e.shiftKey && canLead()) {
+    // Shift can be the run modifier. Keep normal Shift+Tab focus traversal at rest.
+    const cycling=e.code==="Tab" && (!e.shiftKey || [...host.keys].some(k=>/^(Key[WASD]|Arrow)/.test(k)));
+    if (e.code==="KeyM" || cycling && canLead()) {
       if (!host.ready() || document.querySelector("dialog[open]")) return;
       e.preventDefault();e.stopImmediatePropagation();
       if (!e.repeat) (e.code==="KeyM"?toggle:cycle)();

@@ -226,7 +226,7 @@ export async function explore(api,getTheater,music) {
   const dialog=$("gameDialog"),menuButton=$("worldMenu");
   let insideFly=false,restoredRoom,resume;
   const atlas=fieldAtlas(view,$("worldAtlas"),$("worldLeader"),{
-    canvas,world:()=>world,level:()=>level,party:()=>party.party,current:partySlot,
+    canvas,keys,world:()=>world,level:()=>level,party:()=>party.party,current:partySlot,
     cameraMode:()=>mode!=="hero",
     ready:()=>mode!=="sail" && world?.layers[level] && !loadingWorld && !suspended && !dialog.open && !roles.disabled &&
       !menuButton.disabled && !journey.locked && !maze?.busy && !items.focus && (mode!=="hero" || hero.root.visible) && !!view.clientWidth,
