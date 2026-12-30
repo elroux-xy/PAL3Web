@@ -233,7 +233,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
       b.style.left=p.x+"%";
       b.style.top=p.y+"%";
       b.style.height=Math.max(6,p.height)+"%";
-      b.style.width=Math.max(34,p.height*height*.006)+"px";
+      b.style.width=Math.max(34,p.width?p.width*width/100:p.height*height*.006)+"px";
       b.style.zIndex=String(Math.round(p.y+p.height));
       if (focus || a===current) {
         const span=b.querySelector("span");
