@@ -137,18 +137,28 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
    Cover just those strokes with paper from 6px above, retaining the columns. */
 .abilityList::before{content:"";position:absolute;inset:146px 33px 44px 32px;background-image:inherit;background-position:-32px -140px;mask:repeating-linear-gradient(#000 0 4px,transparent 4px 19.5px);pointer-events:none}
 .abilityList.skill::before{top:127px;background-position:-32px -121px}
-/* Keep the black scrollbar well covered even with overlay scrollbars. */
-.abilityList:not(.skill)::after{content:"";position:absolute;left:224px;top:129px;width:17px;height:96px;background:linear-gradient(#60a69b,#388a7d);z-index:-1;pointer-events:none}
-.spellRows{position:absolute;top:129px;left:31px;width:210px;height:96px;pointer-events:auto;overflow:auto;overscroll-behavior:contain;scrollbar-color:#4c9c8f #104f48;font-size:13px}
+/* Magic and item panels reserve a black well for the original arrows and orb. */
+.spellScroll{position:absolute;left:224px;top:129px;width:17px;height:96px;pointer-events:auto;touch-action:none}
+#battleHud .spellScroll button{left:1px;top:0;width:16px;height:16px;background-position:left bottom;background-image:var(--base)}
+#battleHud .spellScroll button:last-child{top:auto;bottom:0}
+.spellScroll input{position:absolute;left:-5px;top:16px;width:26px;height:64px;writing-mode:vertical-lr;direction:ltr;appearance:none;cursor:grab;touch-action:none;margin:0;padding:0;border:none;background:transparent;--orb:var(--base)}
+.spellScroll input::-webkit-slider-thumb{appearance:none;width:26px;height:28px;border:0;border-radius:0;box-shadow:none;background:var(--orb) left bottom no-repeat}
+.spellScroll input::-moz-range-thumb{width:26px;height:28px;border:0;border-radius:0;background:var(--orb) left bottom no-repeat}
+#battleHud .spellScroll button:is(:hover,:focus-visible){background-image:var(--over)}
+#battleHud .spellScroll button:active{background-image:var(--down)}
+.spellScroll input:hover{--orb:var(--over)}
+.spellScroll input:active{--orb:var(--down);cursor:grabbing}
+.spellRows{position:absolute;top:129px;left:31px;width:192px;height:96px;pointer-events:auto;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;font-size:13px}
+.abilityList:not(.skill) .spellRows::-webkit-scrollbar{display:none}
 .spellRows>div{width:192px;max-width:100%;height:20%;box-shadow:inset 0 -1px #1f4637b0}
-#battleHud .abilityList.skill .spellRows{top:110px;width:192px;height:115px;scrollbar-width:thin}
+#battleHud .abilityList.skill .spellRows{top:110px;height:115px;scrollbar-width:thin;scrollbar-color:#4c9c8f #104f48}
 .abilityList.skill .spellRows>div{height:calc(100% / 6)}
 #battleHud .spellRows button{font:600 14px/1.2 var(--serif);position:relative;display:grid;gap:0;grid-template-columns:148px 1fr;align-items:center;width:100%;height:100%;padding:0;text-align:center;white-space:nowrap;color:#061d23;font-variant-numeric:tabular-nums}
 #battleHud .spellRows button:is(:hover,:focus-visible){color:white;background:#08554fcc}
 #battleHud .spellRows button span:first-child{padding-left:5px;text-align:left}
 #battleHud .spellRows small{margin-left:5px;font-size:11px;line-height:1}
 #battleHud .magic .spellRows button{grid-template-columns:94px 37px 1fr}
-#battleHud .spellRows .simRank{font:600 12px/1.2 var(--serif)}
+#battleHud .spellRows .simRank{font-variant-numeric:tabular-nums}
 .spellHint{position:absolute;top:226px;left:34px;width:204px;height:17px;text-align:center;white-space:nowrap;color:#33230b;font:600 13px/17px var(--serif);pointer-events:none}
 .skill .spellHint{width:186px}
 #simBodies{position:absolute;inset:0;isolation:isolate}

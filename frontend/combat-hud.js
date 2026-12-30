@@ -8,6 +8,7 @@ import {prepareSwordSpark,swordSpark} from "./combat-sword.js";
 import {VitalProgress} from "./vital-progress.js";
 import {has,icons,poison,poisonFilters,stateNames} from "./combat-status.js";
 import {battleItem,orb} from "./field-use.js";
+import {scrollList} from "./menu-scroll.js";
 import {attackRange,magics,elementIndex,full,swordReady} from "./combat-rules.js";
 
 const names=["jingtian","xuejian","longkui","zixuan","changqing"];
@@ -26,6 +27,16 @@ function abilityHint(s) {
   // Retail GDB separates prose and the short effect with one or more '$'.
   const effect=s.description.split("\n").slice(1).join(" ").trim().replace(/^[单全]\s+/,"").replace(/。$/,"");
   return [abilityTarget(s),effect].filter(Boolean).join("　");
+}
+
+// PAL3 type 2 includes all seven summon items. The other tabs independently
+// test type 1 effects. Removing dying/death alone isn't a status remedy.
+function matchesItem(s,tab) {
+  if (tab===1) return s.kind===2;
+  if (s.kind!==1) return false;
+  if (tab===0) return s.removes.includes(24) || s.bonus.slice(0,3).some((v,i)=>v>0 || s.modes[i]===2);
+  const status=id=>id<=22 || id===25;
+  return s.adds.some(status) || s.removes.some(status);
 }
 
 export function battleHud(root,catalog,game,actors,handlers) {
@@ -277,6 +288,35 @@ export function battleHud(root,catalog,game,actors,handlers) {
     const hint=panel.querySelector(".spellHint");
     if (hint) hint.textContent=row?.getAttribute("aria-description")??"";
   }
+  function scrollControls(rows) {
+    const bar=document.createElement("div");
+    bar.className="spellScroll";
+    const images=n=>["base","over","down"].map((name,i)=>
+      "--"+name+":"+art("control/scrollbar/scrollbar"+(n+i))).join(";");
+    bar.innerHTML=`<button aria-label="向上滚动" style="${images(4)}"></button>
+      <input type="range" min="0" value="0" aria-label="列表滚动位置" aria-orientation="vertical" style="${images(0)}">
+      <button aria-label="向下滚动" style="${images(7)}"></button>`;
+    panel.append(bar);
+    const [up,slider,down]=bar.children;
+    const limit=rows.scrollHeight-rows.clientHeight;
+    slider.hidden=up.disabled=down.disabled=!limit;
+    if (!limit) return;
+    slider.max=limit;
+    slider.oninput=()=>{rows.scrollTop=slider.valueAsNumber;};
+    function step(direction) {
+      const height=rows.scrollHeight/rows.childElementCount;
+      const next=Math.round((Math.round(rows.scrollTop/height)+direction)*height);
+      scrollList(rows.scrollTop,next-rows.scrollTop,limit,handlers.sound,y=>{rows.scrollTop=y;},true);
+    }
+    up.onclick=()=>step(-1);
+    down.onclick=()=>step(1);
+    bar.onwheel=e=>{
+      if (!e.deltaY || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      step(Math.sign(e.deltaY));
+    };
+    return slider;
+  }
   function list(a,kind) {
     page("list",a);
     const magic=kind==="magic",skill=kind==="skill",item=kind==="item",bag=handlers.bag;
@@ -285,15 +325,15 @@ export function battleHud(root,catalog,game,actors,handlers) {
       Object.values(game.items).filter(battleItem);
     const groups=[0,1,3,2,4,5];
     const keys=magic?["water","fire","thunder","wind","earth","double"]:skill?[]:["recover","attack","treasure"];
-    const labels=magic?[..."水火雷风土双"].map(s=>s+"系"):["恢复","攻击","灵珠"];
-    const category=s=>magic?groups.indexOf(elementIndex(s)):skill || s.kind===1?0:s.id<=6118?1:2;
+    const labels=magic?[..."水火雷风土双"].map(s=>s+"系"):["恢复","攻击","状态"];
     tab=magic && entries.length?groups.indexOf(elementIndex(entries[0])):0;
     const ranks=a.ranks??=new Map();
     panel.className="abilityList "+kind;
     panel.style.backgroundImage=art("control/"+kind+"list/"+kind+"panel");
     let previous,pointer;
     function fill(refresh=false) {
-      const shown=entries.filter(s=>category(s)===tab && (!item || !bag.field || bag.items.get(s.id)>0));
+      const shown=entries.filter(s=>item ? matchesItem(s,tab) && (!bag.field || bag.items.get(s.id)>0) &&
+        (s.id!==6113 || bag.gu>0) : skill || groups.indexOf(elementIndex(s))===tab);
       const html=`<div class="spellTabs">${keys.map((key,i)=>`<button data-tab="${i}" aria-label="${labels[i]}" style="background-image:${art("control/"+kind+"list/"+key+(tab===i?1:0))}"></button>`).join("")}</div>
         <div class="spellRows">${shown.map(s=>{
           const cost=magic?s.shen:skill?s.qi:0;
@@ -302,7 +342,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
           const required=skill?skillCost(a,s,team).required:0;
           const suffix=required?" · 需 "+required+" 文":s.extra===16?" · 蛊 ×1":"";
           const rank=ranks.get(s.id)??1;
-          let value,note=skill && reason?reason.split(" · ")[0]:"";
+          let value,note=magic && !rank?"试用":skill && reason?reason.split(" · ")[0]:"";
           if (item) {
             // Practice has no stock limit except for gu and summon charges.
             value=bag.field?bag.items.get(s.id):s.id===6113?bag.gu:"∞";
@@ -314,8 +354,8 @@ export function battleHud(root,catalog,game,actors,handlers) {
           } else value=cost||"—";
           const title=[(reason||s.name)+(item && note?" · "+note:"")+suffix,abilityTarget(s),s.revive?"可选存活或倒地队友":""].filter(Boolean).join(" · ");
           return `<div><button data-spell="${s.id}" title="${title}" data-reason="${reason}" aria-disabled="${!!reason}">
-              <span>${s.name}${note?`<small>${note}</small>`:""}</span><span>${value}</span>${magic?`<span class="simRank">${rank?rank+"级 / "+(a.spellUses?.get(s.id)??0)+"次":"试用 · 1级"}</span>`:""}</button></div>`;
-        }).join("") || (skill?"":"暂无可用招式")}</div>
+              <span>${s.name}${note?`<small>${note}</small>`:""}</span><span>${value}</span>${magic?`<span class="simRank">${rank||1}/${a.spellUses?.get(s.id)??0}</span>`:""}</button></div>`;
+        }).join("")}</div>
         <div class="spellHint" aria-hidden="true"></div>`;
       // A different party member can finish an action while this list is open.
       if (refresh && html===previous) return;
@@ -326,6 +366,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
       revision++;
       panel.innerHTML=html;
       const rows=panel.querySelector(".spellRows");
+      const slider=skill?null:scrollControls(rows);
       rows.querySelectorAll("button").forEach((row,i)=>row.setAttribute("aria-description",abilityHint(shown[i])));
       rows.onpointermove=rows.onpointerover=e=>{
         if (e.pointerType==="touch") return;
@@ -340,6 +381,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
       // The pointer can stay still while the wheel or a party member's
       // queued item use moves a different row underneath it.
       rows.onscroll=()=>{
+        if (slider) slider.value=rows.scrollTop;
         if (!pointer) return;
         const row=document.elementFromPoint(...pointer)?.closest("[data-spell]");
         describeRow(rows.contains(row)?row:null);
