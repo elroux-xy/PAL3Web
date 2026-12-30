@@ -133,18 +133,24 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
 #battleHud .lineupPanel button:is(:hover,.held,.over){background-position:left bottom;box-shadow:0 0 10px 4px #fffca8;filter:brightness(1.3)}
 .spellTabs{position:absolute;display:flex;top:68px;left:48px}
 #battleHud .spellTabs button{position:relative;width:32px;height:32px}
-.spellRows{position:absolute;top:130px;left:31px;width:210px;height:98px;pointer-events:auto;overflow:auto;scrollbar-color:#378579 #013b38;font-size:13px}
-.spellRows>div{display:flex;height:19.5px;align-items:center}
-#battleHud .spellRows button{font:600 14px/19px var(--serif);position:relative;display:flex;justify-content:space-between;width:100%;text-align:left;padding:0 5px;color:#061d23}
-#battleHud .spellRows button:hover{color:white;background:#08554fcc}
-#battleHud .abilityList.skill .spellRows{top:111px;height:117px}
-#battleHud .abilityList.skill .spellRows button{width:179px}
-#battleHud .abilityList.item .spellRows button{width:190px;white-space:nowrap}
-#battleHud .abilityList.item .spellRows small{margin-left:6px;font-size:.82em}
-#battleHud .abilityList.item .spellRows span:last-child{flex:0 0 32px;text-align:center;font-variant-numeric:tabular-nums}
-#battleHud .spellRows button:disabled{opacity:.46}
-#battleHud .spellRows button span:first-child{flex:1}
-#battleHud .spellRows button .simRank{min-width:68px;text-align:right;font:600 12px/19px var(--serif)}
+/* The 256px retail panels print rules at y=148,167,186,206 (+129 for skills).
+   Cover just those strokes with paper from 6px above, retaining the columns. */
+.abilityList::before{content:"";position:absolute;inset:146px 33px 44px 32px;background-image:inherit;background-position:-32px -140px;mask:repeating-linear-gradient(#000 0 4px,transparent 4px 19.5px);pointer-events:none}
+.abilityList.skill::before{top:127px;background-position:-32px -121px}
+/* Keep the black scrollbar well covered even with overlay scrollbars. */
+.abilityList:not(.skill)::after{content:"";position:absolute;left:224px;top:129px;width:17px;height:96px;background:linear-gradient(#60a69b,#388a7d);z-index:-1;pointer-events:none}
+.spellRows{position:absolute;top:129px;left:31px;width:210px;height:96px;pointer-events:auto;overflow:auto;overscroll-behavior:contain;scrollbar-color:#4c9c8f #104f48;font-size:13px}
+.spellRows>div{width:192px;max-width:100%;height:20%;box-shadow:inset 0 -1px #1f4637b0}
+#battleHud .abilityList.skill .spellRows{top:110px;width:192px;height:115px;scrollbar-width:thin}
+.abilityList.skill .spellRows>div{height:calc(100% / 6)}
+#battleHud .spellRows button{font:600 14px/1.2 var(--serif);position:relative;display:grid;gap:0;grid-template-columns:148px 1fr;align-items:center;width:100%;height:100%;padding:0;text-align:center;white-space:nowrap;color:#061d23;font-variant-numeric:tabular-nums}
+#battleHud .spellRows button:is(:hover,:focus-visible){color:white;background:#08554fcc}
+#battleHud .spellRows button span:first-child{padding-left:5px;text-align:left}
+#battleHud .spellRows small{margin-left:5px;font-size:11px;line-height:1}
+#battleHud .magic .spellRows button{grid-template-columns:94px 37px 1fr}
+#battleHud .spellRows .simRank{font:600 12px/1.2 var(--serif)}
+.spellHint{position:absolute;top:226px;left:34px;width:204px;height:17px;text-align:center;white-space:nowrap;color:#33230b;font:600 13px/17px var(--serif);pointer-events:none}
+.skill .spellHint{width:186px}
 #simBodies{position:absolute;inset:0;isolation:isolate}
 #battleHud #simBodies button{transform:translateX(-50%);min-height:32px;display:block;background:transparent;overflow:visible}
 #simBodies button span{position:absolute;bottom:104%;left:50%;transform:translateX(-50%);color:#fffee2;white-space:nowrap;font:600 clamp(12px,1.32vw,18px) Georgia,serif;text-shadow:0 1px 3px #150b00,1px 1px 3px #000;display:none;pointer-events:none}
@@ -293,11 +299,12 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
 #simFoes .simLoot{grid-column:2/-1;font-size:12px;color:#637568}
 #simBag{color:#345e54;max-width:48%;overflow-wrap:anywhere}
 #battleHud #simWheel button[aria-disabled=true]{background-image:var(--locked);cursor:not-allowed}
-#battleHud .spellRows button[aria-disabled=true]{opacity:.57;cursor:not-allowed;background:none;color:#263e3b}
+#battleHud .spellRows button[aria-disabled=true]{opacity:.65;cursor:not-allowed;color:#263e3b}
+#battleHud .spellRows button[aria-disabled=true]:is(:hover,:focus-visible){background:#ffdf8299}
 .simTouchPreview{position:absolute;top:12%;left:50%;transform:translateX(-50%);width:max-content;max-width:82%;padding:6px 12px;text-align:center;color:#fff3c3;background:#042d30ed;border:1px solid #87c3bd;border-radius:6px;z-index:4;font:16px/1.4 var(--serif);pointer-events:none}
 @media(pointer:coarse){
-  #battleHud .spellRows{touch-action:none;overscroll-behavior:contain;-webkit-touch-callout:none}
-  #battleHud .spellRows>div,#battleHud .spellRows button{height:38px;align-items:center}
+  #battleHud .spellRows{touch-action:none;-webkit-touch-callout:none}
+  #battleHud .spellRows>div{height:38px}
   #battleHud .spellRows button{font-size:16px}
   #battleHud button{touch-action:manipulation}
 }
