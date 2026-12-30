@@ -13,6 +13,7 @@ const $=id=>document.getElementById(id);
 // Explorer state is isolated from the campaign, even when visiting the same SCN.
 export function mazeExplorer(world,camera,journey,state,host) {
   const {objects,programs}=world.mechanisms;
+  if (world.info.city==="M16") journey.syncTreeExits(state);
   const zones=world.layers.map((l,i)=>jumpZones(world,i).map(rect=>({rect})));
   const props=new Map(world.scene.children.map(n=>[n.userData.objectId,n]));
   const jobs=new Set();
@@ -192,6 +193,10 @@ export function mazeExplorer(world,camera,journey,state,host) {
     try {
       await maze.run(t.id);
       if (stopped) return;
+      if (world.info.city==="M16" && world.info.code==="4" && t.id===22) {
+        journey.syncTreeExits(state);
+        host.layer(host.level());
+      }
       for (const entry of objects) {
         const option=$("landing").querySelector('[value="mechanism'+entry.id+'"]');
         if (option) option.disabled=!direct(entry);

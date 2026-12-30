@@ -107,7 +107,7 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
 #simBodies .buffIcons i{position:absolute;display:block;background-position:left bottom;background-repeat:no-repeat}
 #simBodies button:not(.lit) .buffIcons{display:none}
 #simCards .fallen{filter:grayscale(1) brightness(.55)}
-#simCards .weak>i:nth-child(2){opacity:.78;box-shadow:inset 0 -12px 17px -8px #ff412a}
+#simCards .weak>i:nth-child(2){box-shadow:inset 0 -12px 17px -8px #ff412a}
 #simCards .weak b:first-of-type{color:#ff9577}
 #simCards .current{filter:drop-shadow(0 0 5px #fffad6)}
 #simCards .simAutomatic::after{content:"自";position:absolute;top:2px;left:18px;background:#083d38;color:#fff6b0;font:700 16px var(--serif);border:1px solid #a4dac1;border-radius:50%;width:22px;height:22px}

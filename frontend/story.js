@@ -51,7 +51,7 @@ import {playTimer,writeSlot,temporaryWriter,SaveError,RestoreError,validateStory
 import {gameMenu} from "./game-menu.js";
 import {ground,travel,TILE} from "./navigation.js";
 import {correctEdge,recoverPlayer,unavailable} from "./player-recovery.js";
-import {tilePoint,faceSpeaker,endSpeaker} from "./exploration.js";
+import {tilePoint,faceSpeaker,endSpeaker,treeExitOpen} from "./exploration.js";
 import {fieldHud} from "./field-hud.js";
 import {fieldMonsters} from "./field-monsters.js";
 import {battlePreload} from "./battle-preload.js";
@@ -1690,6 +1690,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   function allowed(t) {return allowedOn(t,level());}
   function allowedOn(t,floor) {
     if (!t.active) return false;
+    if (cityId==="m16" && t.kind===0 && !treeExitOpen(t.script,state)) return false;
     // During the dream the player must stay in the palace or Shushan.
     if (stage()===110800 && (cityId==="m24" || cityId==="q08"))
       return t.level===floor && t.script===(cityId==="m24"?1008:1022);
@@ -1970,7 +1971,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     // from 4 connects to the upper path, the save point and the summit.
     return reachableTarget({
       "1":[21,14,34,19,18,16,33,13,12,32],"2":[15,7,9,10,12,13,24,25,2],"3":[6],
-      "4":[1,23,8,10,9,12,13,22,15],"5":[1,9,10,2,13],"6":[2],
+      "4":[state.switches.has("m16_4:22")?22:1,23,8,10,9,12,13,15],"5":[1,9,10,2,13],"6":[2],
     }[code]??[]);
   }
   // Exits in negative/positive push order. Manual interaction uses the
@@ -2390,6 +2391,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         80100:"在天门西北找雪见 · 可先去西南找龙葵",80200:"穿过天门北侧的通道",
         80201:"到神树入口与大家会合",80202:"到天门东南找雪见",
         80300:cityId==="q10"?"从北侧进入神树":code==="6"?"前往树顶见夕瑶 · 可返回伍层存档":
+          route?.kind===23?"转动机关让花瓣展开，开启通往伍层的出口":
           route?.kind===12?(playerRole()===route.params[0]?"解除":"切换领队，解除")+mechanismLabel(route):
           code==="3" || code==="5" && route?.id===13?"原地跳跃乘莲台返回下层 · 从壹层经贰、肆层前往树顶":
           code==="5"?"前往陆层 · 建议先在伍层存档":

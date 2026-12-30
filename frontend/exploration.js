@@ -35,11 +35,22 @@ export function endSpeaker(n) {
   delete n.talkYaw;
 }
 
+// M16/103,104,111,112 check room 4, switch 22 == 0 before changing
+// rooms. The summit (109/110) and the lotus lifts have no such guard.
+export function treeExitOpen(script,state) {
+  return ![103,104,111,112].includes(script) || !state.switches.has("m16_4:22");
+}
+
 export function exploration(world,catalog,leave) {
   const {info,layers,people}=world;
-  const exits=world.exits.filter(e=>catalog.some(s=>s.city===e.target.city && s.code===e.target.code));
+  const routes=world.exits.filter(e=>catalog.some(s=>s.city===e.target.city && s.code===e.target.code));
+  let exits=routes;
   const placements=new Map();
   const landing=$("landing"), layout=$("layout");
+  function syncTreeExits(state) {
+    exits=routes.filter(e=>treeExitOpen(e.script,state));
+    for (const e of routes) landing.querySelector('[value="exit'+e.id+'"]').disabled=!exits.includes(e);
+  }
   const penglai=info.city==="Q04" && ["Q04","Q04P"].includes(info.code);
   const variants=catalog.filter(s=>s.city===info.city &&
     (penglai?["Q04","Q04P"].includes(s.code):s.layout===info.layout));
@@ -210,7 +221,7 @@ export function exploration(world,catalog,leave) {
     $("crossing").hidden=false;
     $("crossing").textContent="前往 "+catalog.find(s=>s.city===hit.target.city && s.code===hit.target.code).label+"…";
   }
-  return {tick,interact,end,reset,blocked,placements,exits,arrive,prefer(actor){preferred=actor;},
+  return {tick,interact,end,reset,blocked,placements,syncTreeExits,get exits(){return exits;},arrive,prefer(actor){preferred=actor;},
     get service(){return !speaking && service(nearby);},
     get nearby(){return !!service(nearby) || nearby?.userData.talk.pages.length>0;},get locked(){return !!(transition || speaking);},get talking(){return !!speaking;}};
 }

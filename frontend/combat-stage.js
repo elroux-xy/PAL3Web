@@ -103,6 +103,28 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
   const loader=new THREE.TextureLoader(),textures=new Map(),requests=new Map();
   let stopped=false,frame,finished=false,escaping=false,selected=[],onFrame;
   const playing=new Map();
+  // Z18 can finish a full body length away from the standing anchor.
+  // Project the sampled body only, excluding weapons, shadows and effects.
+  const clipMatrix=new THREE.Matrix4(),vertex=new THREE.Vector3(),bounds=new THREE.Box3();
+  function projectFallen(body,p) {
+    bounds.makeEmpty();
+    for (const mesh of body) {
+      if (!mesh.visible) continue;
+      mesh.updateWorldMatrix(true,false);
+      clipMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+      const points=mesh.geometry.attributes.position;
+      for (let i=0;i<points.count;i++) {
+        vertex.fromBufferAttribute(points,i).applyMatrix4(clipMatrix);
+        if (vertex.z>-1 && vertex.z<1) bounds.expandByPoint(vertex);
+      }
+    }
+    if (bounds.isEmpty()) return;
+    const {min,max}=bounds;
+    p.x=50+25*(min.x+max.x);
+    p.y=50-50*max.y;
+    p.width=50*(max.x-min.x);
+    p.height=50*(max.y-min.y);
+  }
   const views=new Map(),retired=new WeakMap(),direction=director(views,catalog,canvas);
   const lights=fieldLight({},null,{value:true});
   const spells=spellEffects(scene,camera,catalog,read,texture,sounds,{context:"battle",lights,renderer,views});
@@ -335,6 +357,8 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       const p=a.projection??={};
       p.x=50+pos.x*50;p.y=50-pos.y*50;p.height=Math.abs(pos.y-foot.y)*50;
       p.visible=root.visible && pos.z<1 && pos.z> -1;
+      p.width=0;
+      if (p.visible && a.ally && !a.hp && selected.length) projectFallen(body,p);
       const time=now-flashed;
       const status=now-statusTime<1150;
       burst.visible=!finished && !missPoint && (status || time<440);
