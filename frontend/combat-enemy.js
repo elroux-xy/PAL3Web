@@ -1,4 +1,4 @@
-import {allySlot,attackRange,candidates,enemySpell,groupTargets,home,magicDamage,receiveHit,resolveTargets,spellCommand} from "./combat-rules.js";
+import {allySlot,attackRange,candidates,canPoisonFallen,enemySpell,groupTargets,home,magicDamage,receiveHit,resolveTargets,spellCommand} from "./combat-rules.js";
 import {applyStates,randomPoison,has} from "./combat-status.js";
 
 const alive=a=>a.hp>0 && !a.escaped;
@@ -58,7 +58,8 @@ export function enemyCommand(actors,source,policy,skills,rng=Math.random) {
   if (!alive(source) || has(source,13) || has(source,16)) return null;
   const chaos=has(source,17),mad=has(source,18);
   const foes=actors.filter(a=>!a.ally),ignore=foes.some(a=>a.id===708);
-  const pool=actors.filter(a=>alive(a) && !(ignore && a.ally && a.role===3)).sort((a,b)=>position(a)-position(b));
+  const eligible=a=>!a.escaped && !(ignore && a.ally && a.role===3);
+  const pool=actors.filter(a=>a.hp>0 && eligible(a)).sort((a,b)=>position(a)-position(b));
   const friends=pool.filter(a=>!a.ally),players=pool.filter(a=>a.ally && !has(a,22));
   const usable=policy==="physical" || has(source,14) || mad?[]:source.spells.filter(({spell:s})=>
     source.mp>=s.shen && (s.id!==7710 || canSummon(foes)));
@@ -69,6 +70,15 @@ export function enemyCommand(actors,source,policy,skills,rng=Math.random) {
     if (!t.ally && (mad || chaos)) return {...normal,range:"single",targets:[t]};
     if (!legal.includes(t)) return;
     return {...normal,targets:[t,...groupTargets(legal,t,normal.range).filter(a=>a!==t)]};
+  }
+  function includeFallen(cmd) {
+    // Expand only the committed group spell. Keep AI scoring, primary
+    // targets and ordinary attacks restricted to living participants.
+    if (cmd.range==="all" && canPoisonFallen(cmd)) {
+      const fallen=actors.filter(a=>a.ally && !a.hp && eligible(a));
+      cmd.targets=cmd.targets.concat(fallen).sort((a,b)=>a.role-b.role);
+    }
+    return cmd;
   }
   function cast(entry,target) {
     if (!entry) return;
@@ -94,7 +104,7 @@ export function enemyCommand(actors,source,policy,skills,rng=Math.random) {
       if (!valid.includes(target)) return;
       cmd.targets=[target];
     }
-    return cmd;
+    return includeFallen(cmd);
   }
   function magic(range,t) {
     const offensive=range>2,targets=offensive?players:friends;
@@ -116,7 +126,7 @@ export function enemyCommand(actors,source,policy,skills,rng=Math.random) {
   if (preferred) return preferred;
   if (policy!=="native" && !mad) {
     const preset=enemySpell(pool,source,policy,rng);
-    if (preset) return preset;
+    if (preset) return includeFallen(preset);
     if (policy==="magic") {
       for (const e of usable) {
         const cmd=cast(e);
@@ -166,11 +176,12 @@ export function enemyCommand(actors,source,policy,skills,rng=Math.random) {
 }
 
 export function enemyHit(source,a,cmd,rng=Math.random) {
-  if (!alive(a) || a.away || has(a,21) || has(a,22)) return {amount:0};
+  if (a.escaped || a.away || has(a,21) || has(a,22)) return {amount:0};
+  if (!a.hp && (source.ally || !a.ally || !canPoisonFallen(cmd))) return {amount:0};
   const s=cmd.spell;
-  if (s.adds.includes(24)) return {...receiveHit(a,{amount:a.hp},cmd),status:"夺魂"};
-  const changes=s.special===1?randomPoison(a,rng):applyStates(a,s);
-  if (!s.hp) return {amount:0,...changes};
+  if (a.hp && s.adds.includes(24)) return {...receiveHit(a,{amount:a.hp},cmd),status:"夺魂"};
+  const changes=s.special===1?randomPoison(a,rng,source):applyStates(a,s,source);
+  if (!a.hp || !s.hp) return {amount:0,...changes};
   const damage=magicDamage(source,s,rng);
   if (a.guard && damage.amount>1) damage.amount=Math.floor(damage.amount/2);
   return {...receiveHit(a,{...damage,guarded:a.guard},cmd),...changes};
