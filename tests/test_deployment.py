@@ -1,4 +1,5 @@
 """Public launcher checks. No game, Docker or Windows installation is required."""
+import ctypes
 import os
 from pathlib import Path
 import tempfile
@@ -9,6 +10,32 @@ from deployment import endpoint, validate_game
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_folder_picker(self):
+        # Build the real ctypes structure even on hosts without shell32.
+        with patch.dict(os.environ, {"LOCALAPPDATA": "."}):
+            import portable
+
+        def choose(info):
+            self.assertIn("仙剑三", info._obj.lpszTitle)
+            self.assertEqual(info._obj.pszDisplayName, "")
+            return 123
+
+        def selected(item, path):
+            self.assertEqual(item.value, 123)
+            path.value = r"C:\仙三 测试\PAL3"
+            return True
+
+        with patch.object(ctypes, "windll", create=True) as win:
+            win.ole32.OleInitialize.return_value = 0
+            win.shell32.SHBrowseForFolderW.side_effect = [None]
+            self.assertIsNone(portable.browse())
+            win.ole32.CoTaskMemFree.assert_not_called()
+            win.shell32.SHBrowseForFolderW.side_effect = choose
+            win.shell32.SHGetPathFromIDListW.side_effect = selected
+            self.assertEqual(portable.browse(), Path(r"C:\仙三 测试\PAL3"))
+            win.ole32.CoTaskMemFree.assert_called_once()
+            self.assertEqual(win.ole32.OleUninitialize.call_count, 2)
+
     def test_local_default(self):
         with patch.dict(os.environ, {"PAL3_HOST": "0.0.0.0"}, clear=True):
             self.assertEqual(endpoint(), ("127.0.0.1", 8313, ["localhost", "127.0.0.1"]))
