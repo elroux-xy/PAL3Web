@@ -40,6 +40,7 @@ export async function scriptClimb(obj,direction,host) {
 
 export function traversal(world,entries,meshes,host,translate,traps) {
   const rams=[],climbs=new Map(),returns=[];
+  const canal=world.info?.city==="M09" && ["1","2"].includes(world.info.code);
   let recovered;
   function destination(level,tile) {
     const layer=world.layers[level];
@@ -118,14 +119,22 @@ export function traversal(world,entries,meshes,host,translate,traps) {
     for (let i=0;i<layer.portals.length;i++) {
       if (requested!=null && requested!==i) continue;
       const [left,top,right,bottom]=layer.portals[i];
-      if (u<left || u>right || v<top || v>bottom || !other.portals?.[i]) continue;
+      if (!other.portals?.[i]) continue;
+      // East stair 3 extends past both trigger strips. Catch the final NAV
+      // column (including old saves there) without moving either landing.
+      const east=canal && world.info.code==="2" && i===3;
+      const lastStep=east && (level ? u===left-1 && v>=top-2 && v<=bottom+1 :
+        u===right+1 && v>=top && v<=bottom);
+      if (!lastStep && (u<left || u>right || v<top || v>bottom)) continue;
       const [a,b,c,d]=other.portals[i];
       const x=THREE.MathUtils.clamp(Math.floor((p.x-other.x)/TILE),a,c);
       const z=THREE.MathUtils.clamp(Math.floor((p.z-other.z)/TILE),b,d);
       const end=destination(1-level,[x,z]);
       // M11/1 has overlapping pairs, including a projection onto a much higher road.
       if (!end || Math.abs(end.point.y-p.y)>=6*TILE) continue;
-      const ox=end.point.x-p.x,oz=end.point.z-p.z;
+      // Cell-centre rounding must not turn a sidestep into a return trip.
+      const ox=canal && top===bottom?0:end.point.x-p.x;
+      const oz=canal && left===right?0:end.point.z-p.z;
       // Pal3.Unity TryGetPortalLanding: only take a stair in the direction of travel.
       if (requested==null && ox*dx+oz*dz<=.3*Math.hypot(ox,oz)*Math.hypot(dx,dz)) continue;
       return end;

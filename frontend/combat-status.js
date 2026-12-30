@@ -124,7 +124,7 @@ function roundLoss(a,amount) {
   remove(a,16);
   const before=a.hp;
   a.hp=a.invincible?a.stats[0]:Math.max(0,before-loss);
-  return Math.max(0,before-a.hp);
+  return a.ally || a.invincible?Math.max(0,before-a.hp):loss;
 }
 
 export function tickBonuses(a,clear=false,play) {
