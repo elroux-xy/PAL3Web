@@ -97,7 +97,10 @@ export async function createSimulator(api) {
     <div class="simScreen">
       <canvas aria-label="三维战场"></canvas>
       <div id="battleHud"></div>
-      <div id="simAmbush" role="status" hidden></div>
+      <div id="simAnnouncements">
+        <div id="simAmbush" role="status" hidden></div>
+        <div id="simEnemyAction" role="status" hidden></div>
+      </div>
       <div id="simLootResult" role="status" hidden style="background-image:url(${assetURL('texture/'+catalog.pack+'/'+catalog.result['panel/getitem'])})"></div>
       <div id="simResult" hidden></div>
     </div>
@@ -871,7 +874,7 @@ export async function createSimulator(api) {
       finish(!forcedLoss,!forcedLoss && options.script?.roundLimit>=0);
     };
     try {
-      stage=createStage(api,play.querySelector("canvas"),catalog,models.swords,options,actors,$("simAmbush"),sounds);
+      stage=createStage(api,play.querySelector("canvas"),catalog,models.swords,options,actors,$("simAnnouncements"),sounds);
       Promise.all([stage.init(),sounds.ready]).then(()=>{
         options.preload?.clear();
         if (ended) return;

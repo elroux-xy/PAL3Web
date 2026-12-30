@@ -1,4 +1,5 @@
 import {assetURL} from "./resources.js";
+import {afterPlay,gameTime} from "./activity.js";
 import {node,decorateFrame} from "./native-ui.js";
 
 export function fieldFeedback(game,box) {
@@ -22,11 +23,42 @@ export function fieldFeedback(game,box) {
   }
   const messages=node(box,"div","fieldMessages");
   messages.setAttribute("role","status");
+  const pending=new Set();
+  let paused=false;
+  function remove(note) {
+    note.cancel?.();
+    note.el.remove();
+    pending.delete(note);
+  }
+  function start(note) {
+    note.until=gameTime()+note.remaining;
+    note.cancel=afterPlay(()=>remove(note),note.remaining);
+  }
+  // Only time spent in the field counts. The shared clock already
+  // excludes background tabs and resource interruptions.
+  function pause(on) {
+    if (paused===on) return;
+    paused=messages.hidden=on;
+    const now=gameTime();
+    for (const note of pending) {
+      if (!on) start(note);
+      else {
+        note.cancel();
+        note.remaining=note.until-now;
+        if (note.remaining<=0) remove(note);
+      }
+    }
+  }
+  function clear() {
+    for (const note of pending) remove(note);
+  }
   function notify(text) {
     const el=node(messages,"div","fieldToast");
     decorateFrame(game,node(el,"span","nativeFrame"),"note");
     node(el,"span","noteText",text);
-    setTimeout(()=>el.remove(),2300);
+    const note={el,remaining:2300};
+    pending.add(note);
+    if (!paused) start(note);
   }
-  return {progress,notify,get loading(){return !loading.hidden;},loadingHost:host=>host.append(loading),clear:()=>messages.replaceChildren()};
+  return {progress,notify,pause,clear,get loading(){return !loading.hidden;},loadingHost:host=>host.append(loading)};
 }

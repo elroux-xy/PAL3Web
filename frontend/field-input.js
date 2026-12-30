@@ -1,4 +1,4 @@
-import {iphone,touchPad} from "./touch-pad.js";
+import {handleTouchRelease,iphone,touchButtons,touchPad} from "./touch-pad.js";
 const directions=new Set(["KeyW","KeyA","KeyS","KeyD"]);
 const preference=iphone?"pal3.story.movement.iphone":"pal3.story.movement";
 
@@ -44,14 +44,10 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
   function resetZoom() {distance=followDistance;}
   const pad=touchPad(document.getElementById("storyPad"),document.getElementById("storyPadMode"));
   const sprint=document.getElementById("storySprint");
+  const cancelButtons=touchButtons(sprint,document.getElementById("partyHead"),
+    document.getElementById("investigate"),document.getElementById("goDoor"));
   let sprinting=false;
-  // A second finger while steering (or a tap just after a two-finger
-  // gesture) may not generate a click. Handle touch releases exactly once.
-  sprint.onpointerup=e=>{
-    if (e.pointerType==="touch" && document.elementFromPoint(e.clientX,e.clientY)===sprint) toggleSprint();
-  };
-  sprint.addEventListener("touchend",e=>e.preventDefault(),{passive:false});
-  sprint.onclick=e=>{if (e.pointerType!=="touch") toggleSprint();};
+  sprint.onclick=toggleSprint;
   function toggleSprint() {
     if (sprint.hidden || !enabled()) return;
     sprinting=!sprinting;
@@ -70,6 +66,7 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
   function cancel() {
     if (pointer) suppress=true;
     pointer=lastTap=runKey=null;
+    cancelButtons();
     keys.clear();
     show(false);
     wheel.reset();
@@ -97,30 +94,36 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
   });
   window.addEventListener("blur",cancel);
   window.addEventListener("pagehide",cancel);
-  window.addEventListener("resize",()=>{if (pointer) cancel();});
+  window.addEventListener("resize",cancel);
 
+  handleTouchRelease(canvas);
   canvas.addEventListener("pointerdown",e=>{
     if (pointer) return;
     suppress=false;
-    if (!enabled() || ![0,2].includes(e.button)) return;
-    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,next:performance.now()+160,
+    const active=enabled();
+    if ((!active && e.pointerType!=="touch") || ![0,2].includes(e.button)) return;
+    pointer={id:e.pointerId,active,x:e.clientX,y:e.clientY,next:performance.now()+160,
       threshold:e.pointerType==="touch"?8:5,width:canvas.clientWidth,height:canvas.clientHeight};
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove",e=>{
-    if (pointer?.id!==e.pointerId || !enabled()) return;
+    if (pointer?.id!==e.pointerId) return;
     const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
     if (!suppress && Math.hypot(dx,dy)<pointer.threshold) return;
     if (!suppress) pointer.next=0;
     suppress=true;
     pointer.x=e.clientX;pointer.y=e.clientY;
-    if (!pointing()) turn(dx*270/pointer.width,-dy*100/pointer.height);
+    if (pointer.active && enabled() && !pointing()) turn(dx*270/pointer.width,-dy*100/pointer.height);
   });
   canvas.addEventListener("pointerup",e=>{
     if (pointer?.id!==e.pointerId) return;
     if (Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>=pointer.threshold) suppress=true;
+    const active=pointer.active;
     pointer=null;
-    if (enabled() && pointing() && (suppress || e.button===2)) steer(e.clientX,e.clientY);
+    if (active!==enabled()) return;
+    if (active && pointing() && (suppress || e.button===2)) steer(e.clientX,e.clientY);
+    else if (!suppress && e.pointerType==="touch" && document.elementFromPoint(e.clientX,e.clientY)===canvas)
+      canvas.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:e.clientX,clientY:e.clientY}));
   });
   function abortDrag(e) {
     if (pointer?.id===e.pointerId) {pointer=null;suppress=true;}
@@ -145,7 +148,7 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
     // The ground under a stationary cursor changes as the camera follows.
     // Rate-limit ray casts and path searches independently of pointer events.
     const now=performance.now();
-    if (pointing() && pointer && now>=pointer.next) {
+    if (pointing() && pointer?.active && now>=pointer.next) {
       suppress=true;
       pointer.next=now+100;
       steer(pointer.x,pointer.y);

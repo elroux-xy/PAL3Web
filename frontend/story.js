@@ -2520,6 +2520,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     controls.cancel();
     world?.waterFX.release();
     fighting=true;
+    feedback.pause(true);
     $("story").classList.add("fighting");
     sounds.pause(true);
     try {
@@ -2533,6 +2534,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     } finally {
       fighting=false;
       $("story").classList.remove("fighting");
+      feedback.pause(false);
       playback();resize();canvas.focus({preventScroll:true});
     }
   }
@@ -3388,6 +3390,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   });
   function visibility(activity=false) {
     updateTimer();
+    if (offPage()) feedback.clear();
     hidden=suspended || offPage() || dialog.open || !!favorDialog?.open;
     wheel.update();
     // A background tab may have had no animation frames for minutes.

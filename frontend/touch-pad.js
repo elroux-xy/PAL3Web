@@ -3,6 +3,50 @@ const preference="pal3.touch.pad";
 let joystick=false;
 try {joystick=localStorage.getItem(preference)==="stick";} catch {}
 
+// Secondary contacts may never generate a click. Field controls handle the
+// release themselves. Ignore only the browser's compatibility click, never
+// a later mouse click or keyboard activation.
+export function handleTouchRelease(el) {
+  el.addEventListener("touchend",e=>e.preventDefault(),{passive:false});
+  el.addEventListener("click",e=>{
+    if (e.pointerType==="touch" || e.sourceCapabilities?.firesTouchEvents) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  },true);
+}
+
+export function touchButtons(...buttons) {
+  let press;
+  function cancel() {press=null;}
+  function abort(e) {
+    if (press?.id===e.pointerId && press.button===e.currentTarget) cancel();
+  }
+  for (const button of buttons) {
+    handleTouchRelease(button);
+    button.addEventListener("pointerdown",e=>{
+      if (e.pointerType!=="touch" || e.button!==0 || press && press.id!==e.pointerId) return;
+      press={button,id:e.pointerId,x:e.clientX,y:e.clientY};
+    });
+    button.addEventListener("pointermove",e=>{
+      if (press?.id===e.pointerId && Math.hypot(e.clientX-press.x,e.clientY-press.y)>=8) abort(e);
+    });
+    button.addEventListener("pointercancel",abort);
+    button.addEventListener("lostpointercapture",abort);
+    button.addEventListener("pointerup",e=>{
+      if (press?.id!==e.pointerId || press.button!==button) return;
+      const tap=Math.hypot(e.clientX-press.x,e.clientY-press.y)<8;
+      cancel();
+      if (tap && button.contains(document.elementFromPoint(e.clientX,e.clientY))) button.click();
+    });
+  }
+  window.addEventListener("blur",cancel);
+  window.addEventListener("resize",cancel);
+  window.addEventListener("pagehide",cancel);
+  document.addEventListener("pal3activity",cancel);
+  return cancel;
+}
+
 // Both screens share the choice, but never share held pointers or keyboard state.
 export function touchPad(root,toggle,wake) {
   root.prepend(document.getElementById("padTemplate").content.cloneNode(true));

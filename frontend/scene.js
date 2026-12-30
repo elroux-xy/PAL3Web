@@ -6,7 +6,7 @@ import {sailingPreview} from "./sailing.js";
 import {gearControls,hullMeter} from "./voyage.js";
 import {waterSelector} from "./scene-budget.js";
 import {renderScale} from "./render-scale.js";
-import {iphone,touchPad} from "./touch-pad.js";
+import {iphone,touchButtons,touchPad} from "./touch-pad.js";
 import {assetURL} from "./resources.js";
 import * as THREE from "three";
 import {refreshTalks} from "./small-events.js";
@@ -125,6 +125,7 @@ export async function explore(api,getTheater,music) {
   const adjacent=adjacentScenes(api,catalog);
   const feedback=fieldFeedback(game,view);
   const head=$("explorerHead"),portrait=explorerPortrait(game,head);
+  const cancelButtons=touchButtons(head,$("sprint"),$("worldJump"),$("speak"),$("nextLine"),$("endTalk"));
   head.onclick=()=>$("worldMenu").click();
   $("worldJump").onclick=()=>{canvas.focus({preventScroll:true});maze?.jump();};
   function newParty() {
@@ -402,6 +403,8 @@ export async function explore(api,getTheater,music) {
   new ResizeObserver(resize).observe(view);
   window.addEventListener("resize",()=>{if (mode) setMode(mode);});
   function setMode(next) {
+    drag=null;
+    cancelButtons();
     pad.cancel();
     if(mode==="sail" && next!=="sail") sailing?.stop();
     mode=next;
@@ -522,6 +525,7 @@ export async function explore(api,getTheater,music) {
     atlas.close(false);
     sounds.tick(0,null);
     cancelAnimationFrame(frame);frame=0;last=0;keys.clear();pad.cancel();drag=null;
+    cancelButtons();
   }
   function animate(now) {
     frame=0;

@@ -68,7 +68,8 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
 .simToolbar strong{margin-right:auto}
 .simScreen{position:relative;isolation:isolate;height:clamp(420px,calc(100dvh - 242px),675px);background:#102b2b;overflow:hidden}
 .simScreen canvas{width:100%;height:100%;display:block}
-#simAmbush{position:absolute;top:5%;left:50%;transform:translateX(-62%);display:grid;place-items:center;width:clamp(142px,18vw,186px);aspect-ratio:161/57;background-position:left bottom;background-size:159.01% 112.28%;font:700 clamp(17px,2.1vw,22px) var(--serif);color:white;text-shadow:0 2px 2px #081216}
+#simAnnouncements{position:absolute;inset:calc(var(--hud-top,0px) + max(60px,11%)) var(--safe-right) auto var(--safe-left);display:flex;justify-content:center;gap:4px;pointer-events:none;z-index:5}
+#simAnnouncements>div{display:grid;place-items:center;width:clamp(142px,18vw,186px);min-width:0;aspect-ratio:161/57;background-position:left bottom;background-size:159.01% 112.28%;font:700 clamp(17px,2.1vw,22px) var(--serif);color:white;text-align:center;text-shadow:0 2px 2px #081216}
 .simDamage,.simFloat{position:absolute;z-index:3;pointer-events:none;white-space:nowrap;font:800 clamp(16px,2.1vw,27px)/1.1 Georgia,serif;color:#fff4cf;text-shadow:1px 2px 2px #351808,-1px -1px 2px #281711,0 0 5px #291400}
 .simScreen [data-kind=damage][data-side=ally]{color:#adc9ff;text-shadow:0 2px 3px #002056,0 0 4px #001639}
 .simScreen [data-kind=critical]{color:#ffac59;text-shadow:1px 2px 3px #661900,0 0 6px #dd3700}
@@ -79,7 +80,6 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
 #battleHud{position:absolute;inset:0;pointer-events:none;--unit:1;--panel:1;user-select:none}
 #battleHud button,#battleHud button:hover{pointer-events:auto;display:block;position:absolute;min-height:0;background-color:transparent;background-repeat:no-repeat;border-radius:0;transition:none}
 #battleHud button:disabled{opacity:1;pointer-events:none}
-#simAmbush{pointer-events:none;z-index:5}
 #simFooter{display:flex;align-items:center;gap:12px;padding:7px 2%;font-size:14px;min-height:52px;background:#f0f5eb}
 #simTurn{color:var(--jade);white-space:nowrap}
 #simNotice{color:#945527}
