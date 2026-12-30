@@ -76,6 +76,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   let campaign=false,audio=$("audio"),favorDialog;
   const offPage=()=>$("story").hidden || location.hash!==(campaign?"#game":"#story");
   movieBackdrop(movie);
+  movie.oncontextmenu=e=>e.preventDefault();
   const line=$("storyLine"),intro=$("storyIntro"),actions=$("storyActions"),status=$("storyStatus");
   const poem=$("poem");
   const columnPixels=42,columnSeconds=2,holdSeconds=5,fadeSeconds=3;
@@ -773,7 +774,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         sounds.pause(paused || hidden);
         status.textContent="";
         movie.onended=movie.onerror=movie.onplaying=null;
-        movie.pause();movie.hidden=$("skipMovie").hidden=true;
+        pauseEffect(movie);movie.hidden=true;
         movie.removeAttribute("src");movie.load();
         if (!vm.cancelled) playback();
         resolve();
@@ -781,18 +782,14 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       waitMovie=finish;
       sounds.pause(true);
       movie.onended=finish;
-      movie.hidden=$("skipMovie").hidden=false;
+      movie.hidden=false;
       movie.volume=audio.volume;movie.muted=audio.muted;
-      movie.controls=false;
-      status.textContent="正在准备原版过场，首次转码可能需要一些时间…";
+      status.textContent="正在准备原版过场，首次转码可能需要一些时间… 按 Esc 跳过";
       movie.onplaying=()=>status.textContent="";
       playMovie(movie,name.toLowerCase(),{
         paused:()=>hidden || paused,
-        blocked:()=>{
-          movie.controls=true;
-          status.textContent="请按影片播放键继续";
-        },
-        failed:()=>status.textContent="过场解码失败，请点击「跳过影片」继续"
+        blocked:()=>{status.textContent="";awaitGesture(movie);},
+        failed:()=>status.textContent="过场解码失败，请按 Esc 跳过"
       });
     });
   }
@@ -3184,9 +3181,8 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   function advance(space=false) {
     if (voyage && !busy) return;
-    if (paused || hidden || jumping || rounds.active || !$("fieldPanel").hidden || fighting) return;
-    if (waitMovie) waitMovie();
-    else if (waitLine) nextLine();
+    if (waitMovie || paused || hidden || jumping || rounds.active || !$("fieldPanel").hidden || fighting) return;
+    if (waitLine) nextLine();
     else if (!busy) interact({space});
   }
   function playback() {
@@ -3249,7 +3245,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   }
   $("beginStory").onclick=()=>start(false);
   $("beginRoom").onclick=()=>start(true);
-  $("skipMovie").onclick=line.onclick=poem.onclick=()=>advance();
+  line.onclick=poem.onclick=()=>advance();
   $("investigate").onclick=()=>interact({guide:true});
   $("goDoor").onclick=()=>{
     const exit=data.triggers[code].find(t=>t.id===1);
@@ -3392,9 +3388,11 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     }
     if (fighting || rounds.active || !$("fieldPanel").hidden || offPage() || favorDialog?.open || dialog.open || e.ctrlKey || e.metaKey || e.altKey || e.target.matches("select,input")) return;
     if (e.target.id==="storySprint" && ["Space","Enter"].includes(e.code)) return;
-    if (e.code==="Escape" && !waitMovie) {
+    if (e.code==="Escape") {
       e.preventDefault(); // Do not let the browser dismiss the menu opened by this same key.
-      if (!e.repeat) $("storyMenu").click();
+      if (e.repeat) return;
+      if (waitMovie) waitMovie();
+      else $("storyMenu").click();
       return;
     }
     if (!started) return;
@@ -3409,7 +3407,6 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       e.preventDefault();
       if (!e.repeat) advance(e.code==="Space");
     } else if (e.code==="KeyP" && !e.repeat) pause();
-    else if (e.code==="Escape" && waitMovie) waitMovie();
     else controls.keydown(e);
   });
   function visibility(activity=false) {

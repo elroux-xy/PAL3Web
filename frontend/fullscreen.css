@@ -49,8 +49,8 @@ main > section.expanded.barsFolded {
 .expanded :is(.simPreview,.simSummon button) {margin-right:var(--safe-right)}
 .expanded .movePad {margin:0 var(--safe-right) var(--hud-bottom) var(--safe-left)}
 .expanded :is(#sprint,#worldJump,#speak,#conversation,#storyLine,#storyStatus:not(:empty)) {margin-bottom:var(--hud-bottom)}
-.expanded :is(#sprint,#worldJump,#explorerHead,#partyHead,#skipMovie) {margin-right:var(--safe-right)}
-.expanded :is(#explorerHead,#partyHead,#skipMovie,#mini,#layer,.place) {margin-top:var(--hud-top)}
+.expanded :is(#sprint,#worldJump,#explorerHead,#partyHead) {margin-right:var(--safe-right)}
+.expanded :is(#explorerHead,#partyHead,#mini,#layer,.place) {margin-top:var(--hud-top)}
 .expanded :is(#fieldMap,.place) {margin-left:var(--safe-left)}
 .expanded #fieldMap {margin-block:var(--hud-top) var(--hud-bottom)}
 #world.expanded :is(#mini,#layer) {margin-right:var(--safe-right)}

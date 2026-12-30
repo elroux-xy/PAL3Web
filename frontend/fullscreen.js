@@ -37,6 +37,7 @@ document.addEventListener("fullscreenchange",sync);
 document.addEventListener("webkitfullscreenchange",sync);
 window.addEventListener("keydown",e=>{
   if (active && !native() && e.key==="Escape" && !document.querySelector("dialog[open],.fieldAtlas:not([hidden])")) {
+    if (active.querySelector("#movie:not([hidden])")) return;
     // In a playable field Escape belongs to the party menu, even when
     // iPhone-style viewport fullscreen is used with a keyboard.
     if (active.matches("#story,#world.playingHero") &&

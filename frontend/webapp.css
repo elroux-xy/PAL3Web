@@ -27,7 +27,6 @@ dialog:not(#gameDialog) {
 #gameDialog.gReplay .nativePanel:not(:has(.replayFilm)) {
   inset:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 }
-.expanded #skipMovie {margin-top:var(--hud-top)}
 .expanded #fieldPanel:not(.nativePanel) {
   max-height:calc(96% - var(--hud-top) - var(--hud-bottom));
   max-width:calc(96% - var(--safe-left) - var(--safe-right));
