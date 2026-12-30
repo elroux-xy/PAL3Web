@@ -1,5 +1,8 @@
 import {fullscreenBars} from "./fullscreen-bars.js";
 
+// Match the battle HUD on large canvases, keeping small text at its readable size.
+export const overlayScale=(width,height)=>Math.max(1,Math.min(width/846,height/600));
+
 // Keep the outer section active as title, story and field battles replace their UI.
 let active=null;
 const native=()=>document.fullscreenElement || document.webkitFullscreenElement;

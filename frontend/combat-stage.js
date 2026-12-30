@@ -1,6 +1,7 @@
 import {requiredTexture,refreshReads} from "./network.js";
 import {suspended,watchRenderer,gameTime} from "./activity.js";
 import {battleNumbers,layoutNumbers} from "./combat-numbers.js";
+import {overlayScale} from "./fullscreen.js";
 import {iphone} from "./touch-pad.js";
 import {assetURL} from "./resources.js";
 import {techniqueJob} from "./combat-technique-stage.js";
@@ -251,6 +252,11 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       if (!poses.has(id)) poses.set(id,load(id,code));
       return poses.get(id);
     }
+    // A round tick has no attacker to load the victim's clips before impact.
+    async function prepareHits() {
+      const [hurt,dead]=await Promise.all([prepare("hurt"),a.ally && prepare("dead")]);
+      view.hits={hurt,dead};
+    }
     function show(model,loop=true,at=gameTime()) {
       current=model;
       current.loop=loop;
@@ -372,7 +378,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       if (!damage) return;
       // A physical dodge borrows the body for one clip without a hurt cue.
       const dodgePose=!damage.amount && damage.dodgeBody && poses.dodge;
-      if (damage.amount>0 || dodgePose) {
+      if (damage.amount>0 || damage.poisonHit || dodgePose) {
         const sound=!dodgePose && hurtSound(a,damage.guarded);
         if (sound) playSound(sound);
         const pose=dodgePose || (damage.guarded && poses.guardHurt) || poses.hurt;
@@ -412,10 +418,11 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         numbers.show("MISS","miss",missPoint,now);
       }
     }
-    const view={actor:a,root,get height(){return height;},numbers,home,orient,prepare,show,update,resume,resumePose,impact,clearReaction,weapon,is:model=>current===model};
+    const view={actor:a,root,get height(){return height;},numbers,home,orient,prepare,prepareHits,show,update,resume,resumePose,impact,clearReaction,weapon,is:model=>current===model};
     return view;
   }
   const labels=[];
+  let overlaySize=1;
   function draw(now) {
     if (stopped) return;
     frame=requestAnimationFrame(draw);
@@ -446,7 +453,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       }
       lights.prepare(renderer,camera,now/1000);
       for (const v of views.values()) v.update(absolute && v!==job.v?job.start:now);
-      layoutNumbers(canvas,labels);
+      layoutNumbers(canvas,labels,overlaySize);
       onFrame?.(now);
       effects.render(now,surface);
       return;
@@ -458,12 +465,17 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     spells.update(now);
     lights.prepare(renderer,camera,now/1000);
     for (const view of views.values()) view.update(now);
-    layoutNumbers(canvas,labels);
+    layoutNumbers(canvas,labels,overlaySize);
     if (!finished) onFrame?.(now);
     effects.render(now,surface);
   }
   const unwatch=watchRenderer(renderer,()=>effects?.resize());
-  const observer=new ResizeObserver(()=>effects.resize());
+  // The HUD is already gone during settlement. Keep following the canvas.
+  const observer=new ResizeObserver(()=>{
+    effects.resize();
+    overlaySize=overlayScale(canvas.clientWidth,canvas.clientHeight);
+    canvas.parentElement.style.setProperty("--battle-scale",overlaySize);
+  });
   async function init() {
     for (const a of actors) views.set(a,actorView(a));
     const [ring,center]=await Promise.all([
@@ -471,7 +483,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       scenery(),...actors.map(async a=>{
         const view=views.get(a);
         [view.idle,view.locked,view.dying]=await Promise.all([view.prepare("idle"),
-          a.ally && view.prepare("z16"),a.ally && view.prepare("z17")]);
+          a.ally && view.prepare("z16"),a.ally && view.prepare("z17"),view.prepareHits()]);
         if (stopped) return;
         const first=!a.hp?await view.prepare("dead"):view.idle;
         if (!stopped) view.show(first,!!a.hp);
@@ -498,10 +510,9 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const [pose,run,program,rest,reactions,critical,attachment,explosion]=await Promise.all([v.prepare(clip),(melee && !flash || kind==="skill") && v.prepare("run"),
       cmd.spell && spells.prepare(cmd.spell.id),guard?v.prepare("guard"):kind==="sword" && v.prepare(restingPose(source)),
       Promise.all((cmd.guardian?[...others,views.get(cmd.guardian)]:others).map(async o=>{
-        const [hurt,guardHurt,dead,dodge]=await Promise.all([o.prepare("hurt"),
-          o.actor.ally && o.prepare("guardHurt"),o.actor.ally && o.prepare("dead"),
+        const [guardHurt,dodge]=await Promise.all([o.actor.ally && o.prepare("guardHurt"),
           physical && o.actor.ally && o.prepare("z15")]);
-        return {hurt,guardHurt,dead,dodge};
+        return {...o.hits,guardHurt,dodge};
       })),
       physical && spells.prepare(-470),
       physical && source.attackModes?.[source.attackMode]?.linked && spells.prepare(source.attackMode),
@@ -783,7 +794,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const v=actorView(a);
     v.root.visible=false;
     const transform=old?.id===738 && a.id===739;
-    const [idle,entry]=await Promise.all([v.prepare("idle"),spells.prepare(-321),sounds.prepare([a.attackSound,a.hurtSound]),
+    const [idle,entry]=await Promise.all([v.prepare("idle"),spells.prepare(-321),v.prepareHits(),sounds.prepare([a.attackSound,a.hurtSound]),
       transform && sceneCode!=="z39" && scenery("z39")]);
     if (stopped || finished || escaping) return;
     if (old) {
@@ -831,7 +842,10 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     if (gu>0) view.numbers.show("蛊 −"+gu,"gu",point,now,false);
   }
   function poisonHit(a) {
-    feedback(a,[a.poisonHit && "毒 −"+a.poisonHit,a.wormHit && "吸精蛊 −"+a.wormHit].filter(Boolean).join(" · "));
+    const status=[a.poisonHit && "毒 −"+a.poisonHit,a.wormHit && "吸精蛊 −"+a.wormHit].filter(Boolean).join(" · ");
+    if (!a.poisonHit) return feedback(a,status);
+    const v=views.get(a);
+    v.impact({status,poisonHit:true,guarded:false},v.hits,gameTime());
   }
   function cancel() {
     if (absolute) {

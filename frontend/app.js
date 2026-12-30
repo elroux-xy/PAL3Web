@@ -96,6 +96,9 @@ function remember(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); }
   catch { /* Playback still works when storage is disabled. */ }
 }
+const badges = $("statusBadges");
+badges.checked = setting("pal3.statusBadges", true) !== false;
+badges.onchange = () => remember("pal3.statusBadges", badges.checked);
 const liked = new Set(setting("pal3.likes", []));
 let songs = [], current = 0, mode = 0, favorites = false;
 const modes = [["repeat","列表循环"],["one","单曲循环"],["shuffle","随机播放"]];

@@ -7,7 +7,7 @@ import {jumpZones,jumpSafe,jumpPose} from "./maze-jump.js";
 import {renderScale} from "./render-scale.js";
 import {iphone} from "./touch-pad.js";
 import {assetURL,playMovie} from "./resources.js";
-import {movieBackdrop} from "./fullscreen.js";
+import {movieBackdrop,overlayScale} from "./fullscreen.js";
 import {hasModels} from "./graphics.js";
 import {hdModels,modelSelector} from "./model-quality.js";
 import {actorShadows} from "./hd-light.js";
@@ -937,11 +937,13 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
           if (point.z>=-1 && point.z<=1 && point.y>top) {top=point.y;x=point.x;}
         }
       });
-      const available=(1-top)*box.clientHeight/2-6;
+      const w=box.clientWidth,h=box.clientHeight,size=overlayScale(w,h);
+      const available=(1-top)*h/2-6*size;
       el.hidden=!Number.isFinite(top) || available<0;
-      const scale=THREE.MathUtils.clamp((available-2)/height,.45,1);
-      const left=(x+1)*box.clientWidth/2+(available<height*scale?width*.9:0);
-      el.style.left=THREE.MathUtils.clamp(left,width/2,box.clientWidth-width/2)+"px";
+      const scale=THREE.MathUtils.clamp((available-2)/height,.45*size,size);
+      const half=width*scale/2;
+      const left=(x+1)*w/2+(available<height*scale?half*1.8:0);
+      el.style.left=THREE.MathUtils.clamp(left,half,w-half)+"px";
       el.style.top=Math.max(height*scale,available)+"px";
       el.style.transform="translate(-50%,-100%) scale("+scale+")";
       el.style.backgroundPosition=-(Math.floor(t*frames*loops)%frames)*width+"px bottom";

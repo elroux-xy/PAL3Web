@@ -1,4 +1,5 @@
 import {gameTime} from "./activity.js";
+import {overlayScale} from "./fullscreen.js";
 import {battleValue} from "./favor.js";
 import {toggleProfile,automaticBit} from "./combat-orders.js";
 import {assetURL} from "./resources.js";
@@ -202,6 +203,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
     if (mode==="command" && current) locks(current);
     // Read geometry once before writing the per-actor overlays.
     const {clientWidth:width,clientHeight:height}=screen;
+    const size=overlayScale(width,height);
     const labels=[];
     for (const a of actors) {
       const p=a.projection,b=bodies[a.index],face=faces[a.index];
@@ -247,7 +249,7 @@ export function battleHud(root,catalog,game,actors,handlers) {
         // Keep a pair of close silhouettes readable in the same column.
         const x=p.x*width/100;
         let y=p.y*height/100;
-        while (labels.some(pos=>Math.abs(pos.x-x)<90 && Math.abs(pos.y-y)<22)) y-=22;
+        while (labels.some(pos=>Math.abs(pos.x-x)<90*size && Math.abs(pos.y-y)<22*size)) y-=22*size;
         labels.push({x,y});
         span.style.marginBottom=(p.y*height/100-y)+"px";
       }
