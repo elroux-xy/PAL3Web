@@ -28,7 +28,7 @@ import * as THREE from "three";
 import {loadWorld} from "./scene-render.js";
 import {adjacentScenes} from "./scene-stream.js";
 import {interactions,inside,grid,findPath,jumpLanding,investigationRange,investigationDistance,nearestInteraction} from "./campaign.js";
-import {actorEffects,cast,huayingFlight,route} from "./story-actors.js";
+import {actorEffects,cast,huayingFlight,route,StoryWalk} from "./story-actors.js";
 import {prepareEffects} from "./ios-effects.js";
 import {storySounds} from "./story-sound.js";
 import {learners,lesson,teach} from "./crafting.js";
@@ -494,16 +494,19 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (dist(p,q)>.001) root.rotation.y=Math.atan2(q.x-p.x,q.z-p.z);
     world.arrivalLook=null;
   }
-  function move(a,x,z,mode,direct=false) {
-    const floor=a===player?layer:world.layers[a.root.userData.level]??layer;
-    return moveAlong(a,route(floor,a.root.position,x,z,direct),mode);
+  function actorFloor(a) {
+    return a===player?layer:world.layers[a.root.userData.level]??layer;
   }
-  function moveAlong(a,steps,mode) {
+  function move(a,x,z,mode,direct=false) {
+    const floor=actorFloor(a);
+    return moveAlong(a,route(floor,a.root.position,x,z,direct),mode,floor);
+  }
+  function moveAlong(a,steps,mode,floor=layer) {
     const p=a.root.position;
     a.root.patrol?.reset();
     const points=[p.clone(),...steps];
     const path=new THREE.CurvePath();
-    for (let i=1;i<points.length;i++) path.add(new THREE.LineCurve3(points[i-1],points[i]));
+    for (let i=1;i<points.length;i++) path.add(new StoryWalk(floor,points[i-1],points[i]));
     const length=path.getLength();
     if (length<.01) return;
     const run=mode===1,back=mode===2;
@@ -1115,12 +1118,12 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         const a=actor(x),p=a.root.position.clone(),yaw=a.root.rotation.y;
         // Slide along the initial facing. Do not overwrite a parallel
         // turn (Q01/1012 issues 209 in the same group) or change the pose.
-        return tween(y/70,t=>{
-          a.root.position.set(p.x-Math.sin(yaw)*y*t,p.y,p.z-Math.cos(yaw)*y*t);
-        });
+        const end=new THREE.Vector3(p.x-Math.sin(yaw)*y,p.y,p.z-Math.cos(yaw)*y);
+        const slide=new StoryWalk(actorFloor(a),p,end,true);
+        return tween(y/70,t=>slide.getPointAt(t,a.root.position));
       }
       case 21:{
-        const a=actor(x),floor=a===player?layer:world.layers[a.root.userData.level]??layer;
+        const a=actor(x),floor=actorFloor(a);
         const p=tilePoint(floor,[y,z]);
         p.y=ground(floor,p.x,p.z) ?? floor.poseHeights?.[z*floor.w+y] ?? 0;
         a.root.patrol?.reset();

@@ -4,7 +4,7 @@ import {assetURL} from "./resources.js";
 import * as THREE from "three";
 import {swordMesh,socketMotion} from "./sword.js";
 import {createClip} from "./motion.js";
-import {ground,terrain,TILE} from "./navigation.js";
+import {ground,terrain,stepAt,TILE} from "./navigation.js";
 import {tilePoint} from "./exploration.js";
 import {outfit} from "./hd-models.js";
 import {casualBodyIndex,fieldCasual} from "./casual-outfit.js";
@@ -313,6 +313,50 @@ export async function cast(api,data,equipped) {
   return team;
 }
 
+// Test the whole segment, independent of rendering speed. A long staircase
+// can rise much more than one step even though every adjacent pair is legal.
+function continuousFloor(layer,from,to,limit) {
+  const dx=to.x-from.x,dz=to.z-from.z;
+  const steps=Math.ceil(Math.hypot(dx,dz)/(TILE/2));
+  let height=from.y;
+  for (let i=1;i<=steps;i++) {
+    const t=i/steps,x=from.x+dx*t,z=from.z+dz*t;
+    const y=ground(layer,x,z);
+    const step=limit??stepAt(layer,Math.floor((x-layer.x)/TILE),Math.floor((z-layer.z)/TILE));
+    if (y===null || Math.abs(y-height)>step) return false;
+    height=y;
+  }
+  return true;
+}
+
+// CurvePath asks each segment for getPointAt(). Keep the original length,
+// XZ interpolation and script clock, but sample the actor's own floor there.
+// Forced exits, unsupported gaps and authored vertical motion keep their Y.
+export class StoryWalk extends THREE.LineCurve3 {
+  constructor(layer,from,to,slide=false) {
+    super(from,to);
+    if (from.x===to.x && from.z===to.z) return;
+    const start=terrain(layer,from.x,from.z),end=terrain(layer,to.x,to.z);
+    if (start===null || end===null || !continuousFloor(layer,from,to)) return;
+    this.floor=layer;
+    if (slide) this.v2=to.clone().setY(end);
+    this.startOffset=from.y-start;
+    this.endOffset=this.v2.y-end;
+    this.tiles=Math.max(1,Math.hypot(to.x-from.x,to.z-from.z)/TILE);
+  }
+
+  getPointAt(t,p) {
+    const point=super.getPointAt(t,p);
+    if (!this.floor || t<=0 || t>=1) return point;
+    const y=terrain(this.floor,point.x,point.z);
+    // Team offsets and NPC starts need not lie at tile centres. Blend those
+    // small endpoint differences only within the first and last tile.
+    if (y!==null) point.y=y+this.startOffset*Math.max(0,1-t*this.tiles)
+      +this.endOffset*Math.max(0,1-(1-t)*this.tiles);
+    return point;
+  }
+}
+
 // Find a walkable route on the SCN actor's NAV layer, including diagonal steps.
 // Explicit off-screen movement is allowed to leave the last tile.
 export function route(layer,start,x,z,direct=false) {
@@ -327,15 +371,7 @@ export function route(layer,start,x,z,direct=false) {
   if (first===goal || first<0 || first>=w*h) return [last];
   // A breadth-first search may select any equally short diagonal detour,
   // including a long excursion through the bamboo in Q01/1005.
-  const steps=Math.ceil(Math.hypot(last.x-start.x,last.z-start.z)/(TILE/2));
-  let height=start.y;
-  for (let i=1;i<=steps;i++) {
-    const p=start.clone().lerp(last,i/steps);
-    const y=ground(layer,p.x,p.z);
-    if (y===null || Math.abs(y-height)>(layer.step??26)) break;
-    if (i===steps) return [last];
-    height=y;
-  }
+  if (continuousFloor(layer,start,last,layer.step??26)) return [last];
   const previous=new Int32Array(w*h).fill(-1), queue=[first];
   previous[first]=first;
   for (let i=0;i<queue.length && previous[goal]<0;i++) {
