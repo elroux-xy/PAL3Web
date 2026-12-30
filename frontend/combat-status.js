@@ -73,8 +73,9 @@ export function remove(a,id) {
   return true;
 }
 
-export function addState(a,id) {
-  if (!a.hp || id<0 || id>22 && id!==25) return false;
+export function addState(a,id,spellSource) {
+  if (id<0 || id>22 && id!==25) return false;
+  if (!a.hp && !(a.ally && id<5 && spellSource?.ally===false)) return false;
   a.states??=new Map();
   a.buffs??=new Map();
   if (id!==22 && has(a,22)) return false;
@@ -175,7 +176,7 @@ export function tickBonuses(a,clear=false,play) {
   }
 }
 
-export function applyStates(a,s) {
+export function applyStates(a,s,spellSource) {
   const changed=[],sounds=new Set();
   // Cure cues describe the requested set. A full six-ailment cleanse
   // plays one dedicated sound even when some of the states are absent.
@@ -186,10 +187,10 @@ export function applyStates(a,s) {
     if (id!==22 && has(a,22)) continue;
     const cue=removalCue(id);
     if (cue) sounds.add(cue);
-    if (a.hp && remove(a,id)) changed.push("解"+stateNames[id]);
+    if ((a.hp || a.ally && id<5) && remove(a,id)) changed.push("解"+stateNames[id]);
   }
   for (const id of s.adds??[]) {
-    if (id>22 || !addState(a,id)) continue;
+    if (id>22 || !addState(a,id,spellSource)) continue;
     changed.push(stateNames[id]);
     const cue=id<5?5:id<=12?(id%2?21:22):[7,8,9,10,12,11,16,13,14,15][id-13];
     sounds.add("wd"+String(cue).padStart(3,"0"));
@@ -197,11 +198,11 @@ export function applyStates(a,s) {
   return {status:changed.join(""),sounds:[...sounds]};
 }
 
-export function randomPoison(a,rng) {
+export function randomPoison(a,rng,spellSource) {
   // ApplyRandomPoison must reject immunity and all existing poisons before
   // drawing a type. Items, monster magic and physical mode 915 share this.
   if (has(a,25) || has(a,26)) return {status:"",sounds:[]};
-  return applyStates(a,{adds:[draw(5,rng)]});
+  return applyStates(a,{adds:[draw(5,rng)]},spellSource);
 }
 
 // Only fall back to BattlePhysicalAttackModes for the two non-retail IDs.

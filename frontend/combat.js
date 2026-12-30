@@ -607,12 +607,12 @@ export async function createSimulator(api) {
           return hit;
         }
         if (cmd.own) return recover(source,a,cmd);
-        if (!a.hp) return null;
         if (enemyCast) {
           const hit=enemyHit(source,a,cmd);
           if (hit.interrupted) notify(a.name+" · 蓄力被打断");
           return hit;
         }
+        if (!a.hp) return null;
         if (cmd.kind==="item") return attackItem(a,cmd);
         // An original multi-shot bow resolves several hits at one work1.
         // Keep every roll for the number display; play one body reaction.

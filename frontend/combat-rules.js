@@ -164,11 +164,18 @@ function areaItem(cmd) {
   return cmd.kind==="item" && cmd.spell?.target===4;
 }
 
+// PAL3 enemy spells can poison a fallen party member. A single target
+// must have been selected while alive, before the impact frame.
+export function canPoisonFallen(cmd) {
+  return cmd.kind==="cast" && !cmd.own && (cmd.range==="all" || !!cmd.aim) &&
+    (cmd.spell.special===1 || cmd.spell.adds?.some(id=>id>=0 && id<5));
+}
+
 function receivesEffect(a,cmd,aim) {
   if (a.escaped || aim && (a.x!==aim[0] || a.z!==aim[1])) return false;
   if (a.away && !areaItem(cmd)) return false;
   if (!cmd.own && has(a,22)) return false;
-  if (cmd.kind==="cast") return !has(a,21) && (a.hp>0 || cmd.own && cmd.revive);
+  if (cmd.kind==="cast") return !has(a,21) && (a.hp>0 || cmd.own && cmd.revive || a.ally && canPoisonFallen(cmd));
   if (!cmd.own) return a.hp>0;
   const item=cmd.spell;
   if (cmd.revive) return !a.hp;
@@ -286,7 +293,10 @@ export function swordHit(source,a,cmd) {
     return receiveHit(a,{amount,guarded:a.guard},cmd);
   }
   const revived=!a.hp && s.removes.includes(24);
-  if (!a.hp && !revived) return null;
+  if (!a.hp && !revived) {
+    if (has(a,26) && s.removes.some(id=>id<5 && has(a,id))) return {amount:0,...applyStates(a,s)};
+    return null;
+  }
   const hp=a.hp,mp=a.mp;
   if (revived || !has(a,22)) a.hp=Math.min(a.stats[0],hp+Math.trunc(a.stats[0]*s.hp/100));
   a.mp=Math.min(a.stats[2],mp+Math.trunc(a.stats[2]*s.mp/100));
