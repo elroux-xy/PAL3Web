@@ -163,8 +163,10 @@ export function techniqueHit(a,t,cmd,bag,items,rng=Math.random) {
   if (s.hp<0) {
     let amount=-warp(s.hp,.1,rng);
     if (t.guard && amount>1) amount=Math.trunc(amount/2);
-    Object.assign(hit,receiveHit(t,{amount:Math.min(t.hp,amount),guarded:t.guard},cmd));
-    if (s.id===4201 && !has(a,22)) a.hp=Math.min(a.stats[0],a.hp+Math.trunc(hit.amount/2));
+    const before=t.hp;
+    Object.assign(hit,receiveHit(t,{amount,guarded:t.guard},cmd));
+    // 绿波红露斩 shows full damage but drains only HP actually lost.
+    if (s.id===4201 && !has(a,22)) a.hp=Math.min(a.stats[0],a.hp+Math.trunc(Math.max(0,before-t.hp)/2));
   }
   if (s.id===4304) {
     // PAL3's ChangeResource returns the requested MP delta, even if

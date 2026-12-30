@@ -289,7 +289,7 @@ export function swordHit(source,a,cmd) {
     if (!a.hp) return null;
     if (has(a,22)) return {amount:0};
     const power=-Math.trunc(s.hp*(s.id===2224?1+source.sword.rank*.5:1));
-    const amount=Math.min(a.hp,a.guard?Math.trunc(power/2):power);
+    const amount=a.guard?Math.trunc(power/2):power;
     return receiveHit(a,{amount,guarded:a.guard},cmd);
   }
   const revived=!a.hp && s.removes.includes(24);

@@ -208,6 +208,26 @@ export function build(groups, maps, atlas, enabled, cutaway, brightness=1) {
   return root;
 }
 
+// M09/2 has one wall triangle lying flat across the stone bridge at Y=94.35.
+// Match the surface and all three corners, not a batch or triangle number.
+function fixCanalBridge(main,groups,filenames) {
+  const corners=[[-369,681],[419,592],[510,592]];
+  groups.forEach(({material},i)=>{
+    if (!filenames[material]?.toLowerCase().endsWith("/m09_2-11.dds")) return;
+    const geometry=main.children[i].geometry,vertices=geometry.attributes.position;
+    const indices=geometry.index.array;
+    for (let j=0;j<indices.length;j+=3) {
+      if (!corners.every(([x,z],k)=>{
+        const v=indices[j+k];
+        return Math.round(vertices.getX(v))===x && Math.round(vertices.getZ(v))===z &&
+          Math.abs(vertices.getY(v)-94.35)<.01;
+      })) continue;
+      geometry.setIndex(new THREE.BufferAttribute(indices.filter((_,n)=>n<j || n>=j+3),1));
+      break;
+    }
+  });
+}
+
 // A road or water plane can span the view with only a few triangles. Rank
 // by surface area, with a smaller weight for the detail of building meshes.
 function terrainOrder(main,groups,total,rank) {
@@ -403,6 +423,7 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     placeholder=new THREE.DataTexture(new Uint8Array([128,128,128,255]),1,1);
     placeholder.needsUpdate=true;
     const main=build(data.groups,Array(total).fill(placeholder),atlas,enabled,cutaway);
+    if (info.city==="M09" && info.code==="2") fixCanalBridge(main,data.groups,filenames);
     scene.add(main,people);
     const bounds=new THREE.Box3().setFromObject(main);
     const primary=terrainOrder(main,data.groups,total,preview && total>24);

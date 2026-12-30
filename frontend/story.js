@@ -334,6 +334,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
   const object=id=>world.scene.children.find(o=>o.userData.objectId===id);
   const npc=id=>world.people.children.find(n=>n.userData.actorId===id);
   const level=()=>world.layers.indexOf(layer);
+  const canalStairs=()=>mapKey==="m09_1" || mapKey==="m09_2";
   const jumpAreas=()=>layer.jumpZones;
   const texture=id=>assetURL("texture/"+data.pack+"/"+id);
   for (const id of [...Object.values(data.emotes)]) new Image().src=texture(id);
@@ -1801,7 +1802,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         const rect=layer.portals[i];
         if (!rect || inside(rect,...grid(layer,p))) continue;
         if (!findPath(layer,p,{rect},[],[])) continue;
-        const t={portalTitle:level()?"走下水道阶梯":"返回上层栈道",kind:0,level:level(),rect};
+        const t={portalTitle:level()?"走下水道阶梯":"返回上层栈道",kind:0,level:level(),rect,portalIndex:i};
         targets.push(t);
         return t;
       }
@@ -2622,7 +2623,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     const p=player.root.position,[u,v]=grid(layer,p);
     const portal=layer.portals?.findIndex(rect=>inside(rect,u,v))??-1;
     if (portal<0) portalLock=false;
-    if (mapKey==="m11_1" && portal>=0) {
+    if (canalStairs() || mapKey==="m11_1" && portal>=0) {
       const destination=goal?.across;
       if (maze.routes.portal(p,dx,dz,requested)) {
         goal=null;
@@ -3156,7 +3157,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     const previousLayer=layer;
     const moved=len>0 && travel(layer,p,step*dx/len,step*dz/len,(x,z)=>world.people.children.some(n=>
       n.visible && !n.userData.hostile && Math.abs(n.position.y-p.y)<30 && Math.hypot(n.position.x-x,n.position.z-z)<22 && dist(p,n.position)>=22),
-      mapKey==="m11_1"?maze.routes.portal:undefined);
+      mapKey==="m11_1" || canalStairs()?maze.routes.portal:undefined);
     if (layer!==previousLayer) refreshTargets();
     if (moved) player.root.rotation.y=Math.atan2(dx,dz);
     else if (goal && len>=3) goal=null;
@@ -3269,16 +3270,21 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
         return y===null?Infinity:Math.abs(point.y-y);
       };
       const other=world.layers[1-level()];
-      if ((mapKey==="m11_1" || mapKey==="m23_2") && other && error(other)<Math.min(26,error(layer))) {
+      if ((mapKey==="m11_1" || mapKey==="m23_2" || canalStairs()) && other && error(other)<Math.min(26,error(layer))) {
         // Validate the far path first. The two M23/2 dragon backs are
         // disconnected, and M11/1 has overlapping stairs on this side.
         nudge();
+        // The drained canals have multiple connected stairs. Prefer the
+        // shortest approach, including a click from the landing itself.
+        let best;
         for (const [i,rect] of other.portals.entries()) {
           if (!findPath(other,point,{rect},[],[])) continue;
           const accept=q=>!!maze.routes.portalLanding(q,0,0,i);
           const points=findPath(layer,player.root.position,{level:level(),accept},world.people.children,[]);
-          if (points) {goal={points,across:point,portalIndex:i};return;}
+          if (points && (!best || points.length<best.points.length)) best={points,across:point,portalIndex:i};
+          if (best && (!canalStairs() || best.points.length===1)) break;
         }
+        if (best) {goal=best;return;}
         continue;
       }
       if (world.info.indoor && other && error(other)<Math.min(26,error(layer))) {

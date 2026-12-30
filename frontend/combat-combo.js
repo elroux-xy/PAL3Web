@@ -59,5 +59,5 @@ export function comboHit(cmd,target,random=Math.random) {
     target.hp+=heal;
     return {amount:0,heal,sounds:heal?["wd001"]:[]};
   }
-  return receiveHit(target,{amount:Math.min(target.hp*(target.guard?2:1),amount)},cmd);
+  return receiveHit(target,{amount},cmd);
 }
