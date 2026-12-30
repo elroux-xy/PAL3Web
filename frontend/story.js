@@ -361,7 +361,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       shot.yaw+=yaw;
       if (!controls.pointing()) shot.pitch=THREE.MathUtils.clamp(shot.pitch+pitch,-78,-10);
     },
-    steer(x,y) {walkGround(screenRay(x,y));},
+    steer(x,y,held) {walkGround(screenRay(x,y),held);},
     change() {
       goal=null;
       if (free() && controls.pointing() && world.info.indoor) defaultCamera();
@@ -3024,15 +3024,18 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (free() && !standingOn && !jumping && !items.focus && !jobs.size)
       correctEdge(world,level(),player.root.position,recoveryOptions());
   }
-  function walkTo(point,script) {
+  function walkTo(point,script,held=false) {
     const u=Math.floor((point.x-layer.x)/TILE),v=Math.floor((point.z-layer.z)/TILE);
     if (ground(layer,point.x,point.z)===null) return;
     nudge();
-    if (inRoom()) goal={points:route(layer,player.root.position,u,v),script};
-    else {
+    if (inRoom()) {
+      const points=route(layer,player.root.position,u,v);
+      if (held && points.length===1) points[0]=point;
+      goal={points,script};
+    } else {
       const aimed=jumpLanding(layer,player.root.position,0,jumpAreas(),world.people.children,level(),point);
       if (aimed) {goal={points:[aimed],manualJump:true};return;}
-      const points=findPath(layer,player.root.position,{level:level(),pos:point.toArray(),range:.72,direct:true},world.people.children,jumpAreas());
+      const points=findPath(layer,player.root.position,{level:level(),pos:point.toArray(),range:.72,direct:true,held},world.people.children,jumpAreas());
       if (points) goal={points};
     }
   }
@@ -3259,7 +3262,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     ray.near=camera.near/ray.ray.direction.dot(camera.getWorldDirection(new THREE.Vector3()));
     return ray;
   }
-  function walkGround(ray) {
+  function walkGround(ray,held=false) {
     for (const {point} of ray.intersectObject(world.main,true)) {
       const error=l=>{
         const y=ground(l,point.x,point.z);
@@ -3297,7 +3300,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       }
       if (error(layer)<26) {
         if (goal?.entry) $("storyHint").textContent=fieldHelp();
-        return walkTo(point);
+        return walkTo(point,undefined,held);
       }
     }
   }
@@ -3351,7 +3354,7 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
     if (controls.pointing()) walkGround(ray);
   };
   const atlas=fieldAtlas(box,$("storyAtlas"),$("storyLeader"),{
-    canvas,world:()=>world,level,party:()=>state?.party??[],current:playerRole,
+    canvas,keys,world:()=>world,level,party:()=>state?.party??[],current:playerRole,
     canChange:canChangeLeader,form:$("storyForm"),isRed:()=>player.role==="106",
     toggleForm(){
       fieldForm=player.role==="106"?0:1;
@@ -3371,8 +3374,12 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       if (goal) {goal=null;$("storyHint").textContent=fieldHelp();}
     },
     change(id) {
+      showOptions(false);
+      const gait=!goal && ["c02","c03"].includes(player.action) && player.action;
+      if (goal) $("storyHint").textContent=fieldHelp();
       state.setLeader(id);
       session.changeLeader(id);
+      if (gait) player.play(gait);
       hud.invalidate();canvas.focus({preventScroll:true});
     }
   });

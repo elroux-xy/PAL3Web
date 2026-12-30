@@ -3,6 +3,8 @@ export const stateNames="风毒 雷毒 水毒 火毒 土毒 武增 武减 防增
 export const icons="attackinc attackdec defenceinc defencedec luckinc luckdec speedinc speeddec stable blank forbid sleep chaos mad mirror wall bound hermit".split(" ");
 export const statIndex=[3,3,4,4,6,6,5,5];
 const durations=[5,2,5,32767,32767,5,5,5,5,5,5,5,5,4,32767,32767,0,32767,32767,3,4,4,5];
+// Keep long-lived counters numeric in battle even when their badges read ∞.
+export const statusTurns=(id,rounds)=>durations[id]===32767 || rounds===Infinity?"∞":String(rounds);
 export const poisonColors=["52b66b","a466ea","399aad","de7531","d6ae5a"];
 // Multiply the original portrait channels, retaining the atlas alpha.
 export function poisonFilters(prefix,colors=poisonColors) {

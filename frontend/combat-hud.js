@@ -6,7 +6,7 @@ import {art as atlasSprite} from "./native-ui.js";
 import {commandDenial,skillDenial,skillCost,techniques,itemDenial} from "./combat-techniques.js";
 import {prepareSwordSpark,swordSpark} from "./combat-sword.js";
 import {VitalProgress} from "./vital-progress.js";
-import {has,icons,poison,poisonFilters,stateNames} from "./combat-status.js";
+import {has,icons,poison,poisonFilters,stateNames,statusTurns} from "./combat-status.js";
 import {battleItem,orb} from "./field-use.js";
 import {scrollList} from "./menu-scroll.js";
 import {attackRange,magics,elementIndex,full,swordReady} from "./combat-rules.js";
@@ -66,23 +66,26 @@ export function battleHud(root,catalog,game,actors,handlers) {
     const keys=a.hp?[...a.states.keys()].filter(id=>(icons[id-5] || id===25) &&
       a.states.get(id).rounds>0).sort((x,y)=>statusSlot(x)-statusSlot(y)):[];
     const signature=keys.join();
-    const timers=keys.map(id=>a.states.get(id).rounds).join();
-    if (row.dataset.active===signature && row.dataset.timers===timers) return;
+    const labels=keys.map(id=>statusTurns(id,a.states.get(id).rounds));
+    const timers=labels.join();
+    if (row.dataset.active!==signature) {
+      row.dataset.active=signature;
+      let offset=0;
+      row.innerHTML=keys.map(id=>{
+        const [w,h]=id<=12?[22,23]:id<=18?[16,16]:id===25?[37,17]:
+          [[20,17],[18,18],[19,17],[18,17]][id-19];
+        const x=a.ally?[15,39,63,87,111,131][statusSlot(id)]:offset;
+        offset+=id<=12?24:id===25?37:20;
+        return sprite("state/specstate/"+(icons[id-5]??"immunity"),x,id<=12?0:3,w,h);
+      }).join("");
+      if (!a.ally) row.style.width=offset+"px";
+    } else if (row.dataset.timers===timers) return;
     row.dataset.timers=timers;
-    row.dataset.active=signature;
-    let offset=0;
-    row.innerHTML=keys.map(id=>{
-      const [w,h]=id<=12?[22,23]:id<=18?[16,16]:id===25?[37,17]:
-        [[20,17],[18,18],[19,17],[18,17]][id-19];
-      const x=a.ally?[15,39,63,87,111,131][statusSlot(id)]:offset;
-      offset+=id<=12?24:id===25?37:20;
-      return sprite("state/specstate/"+(icons[id-5]??"immunity"),x,id<=12?0:3,w,h);
-    }).join("");
     keys.forEach((id,i)=>{
-      const turns=a.states.get(id).rounds;
-      row.children[i].title=stateNames[id]+(turns>100?"":" · "+turns+" 回合");
+      const icon=row.children[i],label=labels[i];
+      icon.dataset.rounds=label;
+      icon.title=stateNames[id]+(label==="∞"?"":" · "+label+" 回合");
     });
-    if (!a.ally) row.style.width=offset+"px";
   }
   function statusSlot(id) {
     return id===25?5:id>=13?4:[0,0,1,1,3,3,2,2][id-5];

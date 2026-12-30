@@ -99,13 +99,18 @@ main.simulating{grid-template-columns:minmax(0,1fr);margin-block:clamp(14px,2.5v
 #simCards i,#simCards b,#simCards span{display:block;position:absolute;background-repeat:no-repeat;background-position:left bottom;pointer-events:none}
 #simCards span{height:8px}
 .buffIcons{position:absolute;pointer-events:none}
-@media (prefers-reduced-motion:no-preference){.buffIcons:not(:empty){animation:statusLight .262s ease-in-out infinite alternate}}
+.buffIcons i::after{content:attr(data-rounds);position:absolute;right:-2px;top:-5px;min-width:14px;height:14px;border-radius:7px;color:#fff8c7;background:#092d2e;box-shadow:0 0 0 1px #e2cb80;font:700 13px/14px Arial,sans-serif;text-align:center;text-shadow:none;pointer-events:none}
+.buffIcons i[data-rounds="∞"]::after{font-size:15px;min-width:15px}
+@media (prefers-reduced-motion:no-preference){
+  .buffIcons i{background-size:0 0}
+  .buffIcons i::before{content:"";position:absolute;inset:0;background:inherit;background-size:auto;animation:statusLight .262s ease-in-out infinite alternate}
+}
 #simCards .buffIcons i{pointer-events:auto}
 @keyframes statusLight{from{filter:brightness(.59)}to{filter:brightness(.98)}}
-#simCards .buffIcons{top:85px;left:0;z-index:1}
+/* The last two slots would cover the MP value below the portrait. */
+#simCards .buffIcons{top:-4px;left:0;z-index:1}
 #simBodies .buffIcons{bottom:100%;height:23px;left:50%;transform:translateX(-50%) scale(var(--unit));transform-origin:bottom}
 #simBodies .buffIcons i{position:absolute;display:block;background-position:left bottom;background-repeat:no-repeat}
-#simBodies button:not(.lit) .buffIcons{display:none}
 #simCards .fallen{filter:grayscale(1) brightness(.55)}
 #simCards .weak>i:nth-child(2){box-shadow:inset 0 -12px 17px -8px #ff412a}
 #simCards .weak b:first-of-type{color:#ff9577}

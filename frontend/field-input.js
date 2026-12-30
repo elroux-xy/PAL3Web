@@ -121,7 +121,7 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
     const active=pointer.active;
     pointer=null;
     if (active!==enabled()) return;
-    if (active && pointing() && (suppress || e.button===2)) steer(e.clientX,e.clientY);
+    if (active && pointing() && (suppress || e.button===2)) steer(e.clientX,e.clientY,suppress);
     else if (!suppress && e.pointerType==="touch" && document.elementFromPoint(e.clientX,e.clientY)===canvas)
       canvas.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:e.clientX,clientY:e.clientY}));
   });
@@ -151,7 +151,7 @@ export function fieldInput(canvas,selector,{enabled,turn,steer,change}) {
     if (pointing() && pointer?.active && now>=pointer.next) {
       suppress=true;
       pointer.next=now+100;
-      steer(pointer.x,pointer.y);
+      steer(pointer.x,pointer.y,true);
     }
   }
   const running=()=>sprinting || !!runKey || keys.has("ShiftLeft") || keys.has("ShiftRight");
