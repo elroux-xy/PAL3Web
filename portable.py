@@ -34,7 +34,10 @@ def browse():
     shell, ole = ctypes.windll.shell32, ctypes.windll.ole32
     shell.SHBrowseForFolderW.restype = ctypes.c_void_p
     title = "请选择仙剑三本传目录（包含 basedata、scene 和 music）"
-    info = BrowseInfo(None, None, ctypes.create_unicode_buffer(260), title, 0x51)
+    # The shell writes a display name into this buffer. LPWSTR fields
+    # require a pointer, and the writable storage must outlive the call.
+    display = ctypes.create_unicode_buffer(260)
+    info = BrowseInfo(None, None, ctypes.cast(display, wintypes.LPWSTR), title, 0x51)
     result = ole.OleInitialize(None)
     try:
         item = shell.SHBrowseForFolderW(ctypes.byref(info))
