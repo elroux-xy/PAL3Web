@@ -422,7 +422,12 @@ export async function loadWorld(api, info, active, progress, preview, prepare) {
     // Unloaded opaque parts show the original lighting on a neutral surface.
     placeholder=new THREE.DataTexture(new Uint8Array([128,128,128,255]),1,1);
     placeholder.needsUpdate=true;
-    const main=build(data.groups,Array(total).fill(placeholder),atlas,enabled,cutaway);
+    // Both shells of Q08's ice coffin use the same DXT3 map. All its
+    // alphas are below the POL depth-writing threshold (245/255).
+    const terrain=info.city==="Q08" && info.code==="QN10" ? data.groups.map(part=>
+      part.blend===1 && filenames[part.material]==="qn10/q08qn10-05.dds" ?
+        {...part,blend:0,vertexAlpha:true}:part) : data.groups;
+    const main=build(terrain,Array(total).fill(placeholder),atlas,enabled,cutaway);
     if (info.city==="M09" && info.code==="2") fixCanalBridge(main,data.groups,filenames);
     scene.add(main,people);
     const bounds=new THREE.Box3().setFromObject(main);

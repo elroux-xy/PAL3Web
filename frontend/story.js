@@ -28,7 +28,7 @@ import * as THREE from "three";
 import {loadWorld} from "./scene-render.js";
 import {adjacentScenes} from "./scene-stream.js";
 import {interactions,inside,grid,findPath,jumpLanding,investigationRange,investigationDistance,nearestInteraction} from "./campaign.js";
-import {actorEffects,cast,huayingFlight,route,StoryWalk} from "./story-actors.js";
+import {actorEffects,cast,huayingFlight,mourningFlight,route,StoryWalk} from "./story-actors.js";
 import {prepareEffects} from "./ios-effects.js";
 import {storySounds} from "./story-sound.js";
 import {learners,lesson,teach} from "./crafting.js";
@@ -1328,8 +1328,10 @@ export async function createStory(api,music,themeId,encounter,exploreDestination
       case 124:return maze?.has(x)?maze.run(x,true):world.playObject(x,tween);
       case 89:{
         followSnow=false;
-        const a=actors.get(5).root,from=a.position.clone(),to=new THREE.Vector3(x,y,z);
+        const pet=actors.get(5),a=pet.root,to=new THREE.Vector3(x,y,z);
         a.visible=true;
+        if (mapKey==="q08_qn10" && vm.script===121) return mourningFlight(pet,vm.offset,to,tween);
+        const from=a.position.clone();
         return tween(Math.min(1.3,from.distanceTo(to)/110),t=>a.position.lerpVectors(from,to,ease(t)));
       }
       case 90:{

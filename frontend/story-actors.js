@@ -305,6 +305,42 @@ export function huayingFlight(pet) {
   };
 }
 
+// Q08/121 only. The authored straight flights cross both ice shells and
+// the seated C09 pose. Keep the SCE stops, turns, expressions and waits.
+export function mourningFlight(pet,offset,to,tween) {
+  const {position,rotation}=pet.root,from=position.clone();
+  if (offset===581) {
+    // Allow the wing to turn across the near knee on the next flight.
+    to.z=110;
+  } else if (offset===937) {
+    // Box18 ends at Y=50.68. Stay above Xuejian's head, clear of the
+    // post behind the lid (Z=-27) when C11 leans forward to cry.
+    to.set(to.x,52,-4);
+  } else if (offset===1523 || offset===1555 || offset===1877) {
+    // Two lunges and the last low hover. C09's boots reach Z=93.
+    to.z=112;
+    to.y=Math.max(14,to.y);
+  }
+  let path;
+  if (offset===937 || offset===1143) {
+    // The suspended ice shard above the lid reaches Y=75.4. Climb
+    // before crossing the near rim and descend vertically at the head.
+    const high=p=>new THREE.Vector3(p.x,110,p.z);
+    path=new THREE.CubicBezierCurve3(from,high(from),high(to),to);
+  } else if (offset===741 || offset===1283 || offset===1523) {
+    // Bow out in front of his boots on the right-to-left passes.
+    const mid=from.clone().lerp(to,.5);
+    mid.z+=16;
+    path=new THREE.QuadraticBezierCurve3(from,mid,to);
+  } else path=new THREE.LineCurve3(from,to);
+  rotation.y=Math.atan2(to.x-from.x,to.z-from.z);
+  pet.play("c03");
+  return tween(path.getLength()/144,t=>{
+    path.getPointAt(t,position);
+    if (t===1) pet.play("c01");
+  });
+}
+
 export async function cast(api,data,equipped) {
   const actor=await actorFactory(api,data,equipped);
   const team=new Map(Array.from(storyModels,([id,model])=>[id,actor(model)]));
