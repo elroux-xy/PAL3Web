@@ -84,6 +84,8 @@ export function watchRenderer(renderer,redraw) {
 }
 
 const playing=new Set(),pending=new Map(),contexts=new Set(),blocked=new Set();
+// A late rejection of play() can arrive after a scene or battle has closed.
+const resuming=new WeakMap();
 function remember(el) {
   if (el.paused || el.ended) return;
   playing.add(el);
@@ -96,6 +98,7 @@ function hold(el) {
   }
 }
 function forget(el) {
+  resuming.delete(el);
   playing.delete(el);
   pending.delete(el);
   if (blocked.delete(el)) prompt();
@@ -148,17 +151,24 @@ function resumeMedia() {
       forget(el);continue;
     }
     pending.delete(el);
-    (context?el.resume():el.play()).then(()=>{
+    const request=context?el.resume():el.play();
+    resuming.set(el,request);
+    request.then(()=>{
+      if (resuming.get(el)!==request) return;
+      resuming.delete(el);
       if (blocked.delete(el)) prompt();
     }).catch(error=>{
+      if (resuming.get(el)!==request) return;
+      resuming.delete(el);
       if (error.name==="NotAllowedError" || context && contexts.has(el)) {
         pending.set(el,src);
         blocked.add(el);prompt();
-      }
+      } else if (blocked.delete(el)) prompt();
     });
   }
 }
 // A tap inside a modal also counts as the gesture required by the browser.
-for (const type of ["pointerdown","keydown"]) document.addEventListener(type,()=>{
-  if (blocked.size) resumeMedia();
+// A touchscreen grants activation on release, not necessarily on contact.
+for (const type of ["pointerdown","touchend","keydown"]) document.addEventListener(type,e=>{
+  if (e.pointerType!=="touch" && blocked.size) resumeMedia();
 },true);

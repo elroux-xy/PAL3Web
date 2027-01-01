@@ -1,4 +1,5 @@
-import {gameTime,gameAudio} from "./activity.js";
+import {gameTime,gameAudio,awaitGesture,pauseEffect} from "./activity.js";
+import {mediaRetry,refreshReads} from "./network.js";
 import {fullscreenButton,movieBackdrop} from "./fullscreen.js";
 import {menuScrollFeedback} from "./menu-scroll.js";
 import {assetURL} from "./resources.js";
@@ -20,6 +21,32 @@ import {favor,commitBattleFavor} from "./favor.js";
 import {results} from "./combat-results.js";
 
 const $=id=>document.getElementById(id);
+// Field encounters start after asynchronous loading, often without a live
+// user gesture. Never let a deferred retry carry over to the next fight.
+function battleMusic(player,url,active) {
+  let retries=0;
+  const current=()=>active() && player.getAttribute("src")===url;
+  const play=()=>player.play().catch(error=>{
+    if (!current() || player.error) return; // media errors use the error event
+    if (error.name==="AbortError" && !retries++) {
+      setTimeout(()=>{if (current() && player.paused) play();},250);
+    } else awaitGesture(player);
+  });
+  player.onerror=()=>{
+    if (!current() || !player.error) return;
+    const restart=offset=>{
+      if (!current()) return;
+      player.load();
+      if (offset>0) player.currentTime=offset;
+      play();
+    };
+    if (!retries++) setTimeout(()=>{if (player.error) restart(player.currentTime);},350);
+    else mediaRetry(player,()=>current() && !!player.error,restart);
+  };
+  player.src=url;
+  play();
+}
+
 export async function createSimulator(api) {
   const [game,catalog,models,tracks]=await Promise.all(["game","combat","models","tracks"].map(api));
   const root=$("simulator");
@@ -34,7 +61,6 @@ export async function createSimulator(api) {
     if (!match) return;
     match.close();
     match=null;
-    music.pause();
     for (const cue of cues) cue.pause();
     cues.clear();
     if (resume && (background===$("gameMusic"))===(location.hash==="#game")) background.play().catch(()=>{});
@@ -79,8 +105,14 @@ export async function createSimulator(api) {
     }
     let lootUntil=0;
     let stage,active,cleanup,ended=false,cinematic=false,stopMovie;
+    function stopTrack() {
+      music.onerror=null;
+      pauseEffect(music);
+      refreshReads();
+    }
     const ctx=match={close(){
       ended=true;
+      stopTrack();
       stopMovie?.();
       hud.destroy();
       options.preload?.clear();
@@ -133,7 +165,7 @@ export async function createSimulator(api) {
     } else $("simBack").onclick=leave;
     background=$(options.field && location.hash==="#game"?"gameMusic":"audio");
     resume=!background.paused;
-    background.pause();
+    pauseEffect(background);
     music.volume=background.volume;
     music.muted=mute.checked=background.muted;
     const sounds=battleSounds(actors,music.volume,mute.checked,options.preload);
@@ -147,8 +179,7 @@ export async function createSimulator(api) {
       sounds.mute(mute.checked);
     };
     if (options.music>=0) {
-      music.src=assetURL("audio/"+options.music);
-      music.play().catch(()=>{if (match===ctx) mute.title="浏览器未能播放背景音乐";});
+      battleMusic(music,assetURL("audio/"+options.music),()=>match===ctx && !ended);
     }
     function sound(key) {
       // A quick advance to the next award must not cancel a pending cue.
@@ -194,7 +225,7 @@ export async function createSimulator(api) {
       $("simFooter").hidden=winButton.hidden=auto.parentElement.hidden=true;
       if (!win && options.field) {
         if (options.script?.continueOnLoss) {
-          music.pause();
+          stopTrack();
           return options.field("loss",allies,bag);
         }
         resume=false;
@@ -207,7 +238,7 @@ export async function createSimulator(api) {
           const progress=Math.min(1,Math.max(0,(now-start)/500));
           music.volume=volume*(1-progress);
           if (progress<1) {frame=requestAnimationFrame(fade);return;}
-          music.pause();
+          stopTrack();
           music.volume=volume;
           cleanup=results($("simResult"),catalog,game,null,allies,null,sound,
             ()=>options.field("loss",allies,bag),true);
@@ -216,7 +247,7 @@ export async function createSimulator(api) {
         cleanup=()=>{cancelAnimationFrame(frame);music.volume=volume;};
         return;
       }
-      music.pause();
+      stopTrack();
       if (win) {
         $("simBag").textContent=bag.money+" 文 · 蛊 "+bag.gu;
         // Victory requests all three removals. The stage audio bus has closed.

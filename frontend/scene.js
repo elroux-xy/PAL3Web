@@ -519,7 +519,7 @@ export async function explore(api,getTheater,music) {
     }
   }
   function start() {
-    if (!loadingWorld && !frame && world && view.clientWidth && !suspended && !dialog.open && !menuButton.disabled) frame=requestAnimationFrame(animate);
+    if (!loadingWorld && pickups && !frame && world && view.clientWidth && !suspended && !dialog.open && !menuButton.disabled) frame=requestAnimationFrame(animate);
   }
   function stop() {
     atlas.close(false);
@@ -650,6 +650,7 @@ export async function explore(api,getTheater,music) {
     finally {menuButton.disabled=false;canvas.focus({preventScroll:true});start();}
   }
   function talk() {
+    if (loadingWorld || !pickups) return;
     keys.clear();
     if (mode==="hero" && !maze?.busy) {
       if (!journey.locked && journey.service) return openEvents(journey.service);
@@ -690,7 +691,7 @@ export async function explore(api,getTheater,music) {
   window.addEventListener("keyup",e=>keys.delete(e.code));
   $("flySpeed").onchange=()=>canvas.focus({preventScroll:true});
   canvas.onpointerdown=e=>{
-    if (drag || mode==="sail") return;
+    if (loadingWorld || !pickups || drag || mode==="sail") return;
     canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
     if (world && mode==="hero" && $("landing").value==="pick") {
       const ray=new THREE.Raycaster();
@@ -829,7 +830,8 @@ export async function explore(api,getTheater,music) {
       $("placeName").textContent=info.title+" · "+(info.layout==="shushan" ? "外景" : info.label);
       $("placeCode").textContent=info.city+" / "+info.code+(info.night ? "　夜" : "");
       $("worldStats").textContent=$("worldCoords").textContent="";
-      loadingWorld=false;
+      // Ding's dialogue and the other event overrides may still be loading.
+      // A resize or page resume must not restart the previous journey here.
       world=model;world.rituals.play=sounds.play;insideFly=false;
       sailing=sailingPreview(world,t=>maze?.boatChest(t));
       $("sail").hidden=!sailing;
@@ -868,6 +870,7 @@ export async function explore(api,getTheater,music) {
       }
       pickups=explorerPickups(world,journey,game,sounds,feedback.notify);
       pickups.refresh(party);
+      loadingWorld=false;
       canvas.style.cursor="";
       registerCamps();
       const room=(info.city+"_"+info.code).toLowerCase();

@@ -1637,16 +1637,30 @@ export function gameMenu(data,dialog,story) {
     rows.onpointerdown=e=>{
       const row=e.target.closest(".gSaveRow");
       if (e.pointerType!=="touch" || !e.isPrimary || !row || down) return cancelTap();
-      down={row,id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp};
+      // Keep capture on the list. Scrolling replaces the row under the finger.
+      if (e.isTrusted) rows.setPointerCapture(e.pointerId);
+      down={row,id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,
+        stride:Math.max(1,row.getBoundingClientRect().height),origin:offset};
     };
     rows.onpointercancel=cancelTap;
+    rows.onlostpointercapture=e=>{if (down?.id===e.pointerId) cancelTap();};
+    rows.oncontextmenu=e=>e.preventDefault();
     rows.onpointermove=e=>{
-      if (down?.id===e.pointerId && moved(e)) cancelTap();
+      if (down?.id!==e.pointerId || !down.drag && !moved(e)) return;
+      const dy=down.y-e.clientY;
+      if (!down.drag && Math.abs(dy)<Math.abs(e.clientX-down.x)) return cancelTap();
+      down.drag=true;
+      lastTap=null;
+      const next=Math.max(0,Math.min(last,down.origin+Math.round(dy/down.stride)));
+      if (offset!==next) scroll(next,true);
+      if (next===0 && dy<0 || next===last && dy>0) {
+        down.y=e.clientY;down.origin=next;
+      }
     };
     rows.onpointerup=e=>{
       if (e.pointerType!=="touch") return;
       lastTouch=e.timeStamp;
-      if (down?.id!==e.pointerId || moved(e) || e.timeStamp-down.time>450)
+      if (down?.id!==e.pointerId || down.drag || moved(e) || e.timeStamp-down.time>450)
         return cancelTap();
       const tap=down;
       down=null;
@@ -1666,8 +1680,8 @@ export function gameMenu(data,dialog,story) {
     }
     // At the end of the list show the entire automatic group in one view.
     const visibleRows=()=>indexes[offset]===temporarySlot?6:5;
-    function populate() {
-      cancelTap();
+    function populate(dragging=false) {
+      if (!dragging) cancelTap();
       shownSlots.clear();
       rows.replaceChildren();
       const count=visibleRows(),height=460/count,dy=(height-92)/2;
@@ -1745,11 +1759,11 @@ export function gameMenu(data,dialog,story) {
       const pos=indexes.indexOf(selected);
       scroll(Math.max(0,Math.min(last,Math.max(offset,pos-4))));
     }
-    function scroll(next) {
+    function scroll(next,dragging=false) {
       offset=next;range.value=next;
       thumb.style.top=69+offset/(last||1)*402+"px";
       if (selected!=null) selected=indexes[Math.max(offset,Math.min(offset+visibleRows()-1,indexes.indexOf(selected)))];
-      populate();
+      populate(dragging);
     }
     range.oninput=()=>scroll(+range.value);
     book.onwheel=e=>{e.preventDefault();scrollList(offset,Math.sign(e.deltaY),last,sound,scroll);};
