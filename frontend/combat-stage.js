@@ -22,7 +22,7 @@ import {attachSword,bladeTrail,socketMotion} from "./sword.js";
 import {presentation} from "./combat-presentation.js";
 import {fieldLight} from "./field-light.js";
 import {spellEffects} from "./combat-spells.js";
-import {abilityClip,approach,attackCues,bodyTick,bodyTime,face,hurtSound} from "./combat-physical.js";
+import {abilityClip,approach,attackCues,attackMovement,battleClips,bodyTick,bodyTime,face,hurtSound} from "./combat-physical.js";
 
 // Battle POL ceilings and walls face inward. FlexCam can move outside
 // them, so unlike exploration meshes they must not occlude from behind.
@@ -177,8 +177,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
   function actorView(a) {
     const root=new THREE.Group();
     const weapon=a.ally && swords.find(w=>w.number===a.gear[0]);
-    const codes=a.ally?{idle:"z04",run:"z03",attack:weapon?.attack||"z01",hurt:"z05",guardHurt:"z142",charge:"z061",guard:"z141",dead:"z18",win:"z20",flee:"z19"}:
-      {idle:"z1",run:"z3",attack:"g",hurt:"b"};
+    const codes=battleClips(a,weapon);
     const actions=catalog.actions[a.model],poses=new Map();
     const wardrobe=new Map();
     const home=new THREE.Vector3(a.x,0,a.z);
@@ -252,10 +251,16 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
       if (!poses.has(id)) poses.set(id,load(id,code));
       return poses.get(id);
     }
-    // A round tick has no attacker to load the victim's clips before impact.
-    async function prepareHits() {
-      const [hurt,dead]=await Promise.all([prepare("hurt"),a.ally && prepare("dead")]);
-      view.hits={hurt,dead};
+    // Prepare both sides of a normal hit before any gauges run. A guardian
+    // or a confused ally can become the actual recipient after targeting.
+    async function preparePhysical() {
+      const [pose,run,hurt,dead,guardHurt,dodge,critical,attachment]=await Promise.all([
+        prepare("attack"),attackMovement(a)==="run" && prepare("run"),
+        prepare("hurt"),a.ally && prepare("dead"),a.ally && prepare("guardHurt"),a.ally && prepare("dodge"),
+        spells.prepare(-470),a.attackModes?.[a.attackMode]?.linked && spells.prepare(a.attackMode)
+      ]);
+      view.physical={pose,run,critical,attachment};
+      view.hits={hurt,dead,guardHurt,dodge};
     }
     function show(model,loop=true,at=gameTime()) {
       current=model;
@@ -418,7 +423,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         numbers.show("MISS","miss",missPoint,now);
       }
     }
-    const view={actor:a,root,get height(){return height;},numbers,home,orient,prepare,prepareHits,show,update,resume,resumePose,impact,clearReaction,weapon,is:model=>current===model};
+    const view={actor:a,root,get height(){return height;},numbers,home,orient,prepare,preparePhysical,show,update,resume,resumePose,impact,clearReaction,weapon,is:model=>current===model};
     return view;
   }
   const labels=[];
@@ -476,14 +481,19 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     overlaySize=overlayScale(canvas.clientWidth,canvas.clientHeight);
     canvas.parentElement.style.setProperty("--battle-scale",overlaySize);
   });
-  async function init() {
+  function init() {
     for (const a of actors) views.set(a,actorView(a));
+    // Draw the opening as soon as scenery and idle poses are ready. The
+    // caller installs the battle clock only after both jobs have finished.
+    return Promise.all([opening(),...actors.map(a=>views.get(a).preparePhysical())]);
+  }
+  async function opening() {
     const [ring,center]=await Promise.all([
       texture(url(catalog.lineup.ring),"lineup"),texture(url(catalog.lineup.center),"lineup"),
       scenery(),...actors.map(async a=>{
         const view=views.get(a);
         [view.idle,view.locked,view.dying]=await Promise.all([view.prepare("idle"),
-          a.ally && view.prepare("z16"),a.ally && view.prepare("z17"),view.prepareHits()]);
+          a.ally && view.prepare("z16"),a.ally && view.prepare("z17")]);
         if (stopped) return;
         const first=!a.hp?await view.prepare("dead"):view.idle;
         if (!stopped) view.show(first,!!a.hp);
@@ -502,28 +512,24 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const v=views.get(source),others=targets.map(t=>views.get(t)??retired.get(t));
     const aim=cmd.aim;
     const physical=kind==="attack",combo=kind==="combo",guard=kind==="guard";
-    const melee=physical && source.weaponType!==5 && source.id!==7366;
-    const flash=melee && source.weaponType===7;
+    const movement=physical && attackMovement(source);
+    const melee=physical && movement!=="ranged";
+    const flash=movement==="flash";
     const clip=guard?"z14":kind==="failedFlee"?"idle":abilityClip(source,cmd);
     // Missing optional NPC clips retain the current pose.
     const retain=kind==="cast" && !source.ally && catalog.actions[source.model][clip]==null;
-    const [pose,run,program,rest,reactions,critical,attachment,explosion]=await Promise.all([v.prepare(clip),(melee && !flash || kind==="skill") && v.prepare("run"),
+    const [pose,run,program,rest,explosion]=physical?[v.physical.pose,v.physical.run]:await Promise.all([
+      v.prepare(clip),kind==="skill" && v.prepare("run"),
       cmd.spell && spells.prepare(cmd.spell.id),
-      guard?Promise.all([v.prepare("guard"),v.prepare("guardHurt")]):kind==="sword" && v.prepare(restingPose(source)),
-      Promise.all((cmd.guardian?[...others,views.get(cmd.guardian)]:others).map(async o=>{
-        const [guardHurt,dodge]=await Promise.all([o.actor.ally && o.prepare("guardHurt"),
-          physical && o.actor.ally && o.prepare("z15")]);
-        return {...o.hits,guardHurt,dodge};
-      })),
-      physical && spells.prepare(-470),
-      physical && source.attackModes?.[source.attackMode]?.linked && spells.prepare(source.attackMode),
+      guard?v.prepare("guard"):kind==="sword" && v.prepare(restingPose(source)),
       source.id===7312 && cmd.spell?.id===210 && Promise.all([spells.prepare(-324),spells.prepare(-325)])]);
+    const critical=physical && v.physical.critical,attachment=physical && v.physical.attachment;
     const groups=program?.groups??[];
     if (absolute) await absolute.wait;
     if (finished || stopped || escaping || !source.hp) return;
     if (cmd.summon) {
       const hits=resolveHit(1),now=gameTime();
-      others.forEach((o,i)=>o.impact(hits[i],reactions[i],now,aim?.[i]));
+      others.forEach((o,i)=>o.impact(hits[i],o.hits,now,aim?.[i]));
       for (const key of new Set(hits.flatMap(hit=>hit?.sounds??[]))) playSound(key);
       return;
     }
@@ -545,7 +551,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         hit(now) {
           const hits=resolveHit(1);
           feedback?.(hits);
-          others.forEach((o,i)=>o.impact(hits[i],reactions[i],now));
+          others.forEach((o,i)=>o.impact(hits[i],o.hits,now));
           for (const key of new Set(hits.flatMap(hit=>hit?.sounds??[]))) playSound(key);
         }};
       return wait;
@@ -562,7 +568,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
           resolve(){playing.delete(source);done();},
           hit(now){
             const hits=resolveHit(1);
-            others.forEach((o,i)=>o.impact(hits[i],reactions[i],now));
+            others.forEach((o,i)=>o.impact(hits[i],o.hits,now));
             for (const key of new Set(hits.flatMap(hit=>hit?.sounds??[]))) playSound(key);
             return hits;
           }}));
@@ -686,8 +692,8 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
           }
           others.forEach((o,i)=>{
             const receiver=results[i]?.receiver;
-            if (receiver) views.get(receiver).impact(results[i],reactions.at(-1),now);
-            else o.impact(results[i],reactions[i],now,aim?.[i]);
+            const target=receiver?views.get(receiver):o;
+            target.impact(results[i],target.hits,now,receiver?undefined:aim?.[i]);
           });
         }
         if (t<travel+duration) return;
@@ -707,7 +713,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
         v.root.position.copy(v.home);
         v.orient();
         if (guard) {
-          [v.guardPose,v.hits.guardHurt]=rest;
+          v.guardPose=rest;
           v.show(v.guardPose,true,started+duration);
         } else v.show(v.idle);
         source.away=false;
@@ -795,7 +801,7 @@ export function createStage(api,canvas,catalog,swords,options,actors,banner,soun
     const v=actorView(a);
     v.root.visible=false;
     const transform=old?.id===738 && a.id===739;
-    const [idle,entry]=await Promise.all([v.prepare("idle"),spells.prepare(-321),v.prepareHits(),sounds.prepare([a.attackSound,a.hurtSound]),
+    const [idle,entry]=await Promise.all([v.prepare("idle"),spells.prepare(-321),v.preparePhysical(),sounds.prepare([a.attackSound,a.hurtSound]),
       transform && sceneCode!=="z39" && scenery("z39")]);
     if (stopped || finished || escaping) return;
     if (old) {

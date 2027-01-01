@@ -2,6 +2,17 @@ import {watchAudioContext,suspended} from "./activity.js";
 import {assetURL} from "./resources.js";
 import {swordId} from "./magic-sword.js";
 
+// Use the same weapon and movement rules for field prefetch and live combat.
+export function battleClips(a,weapon) {
+  return a.ally ? {idle:"z04",run:"z03",attack:weapon?.attack||"z01",hurt:"z05",guardHurt:"z142",
+    dodge:"z15",charge:"z061",guard:"z141",dead:"z18",win:"z20",flee:"z19"} :
+    {idle:"z1",run:"z3",attack:"g",hurt:"b"};
+}
+export function attackMovement(a) {
+  if (a.weaponType===5 || a.id===7366) return "ranged";
+  return a.weaponType===7?"flash":"run";
+}
+
 // PAL3 BattleAnimationCatalog.AbilityClip. Recovery is specific to HP,
 // not the target side. Summon movies and combo control tracks own the body.
 export function abilityClip(actor,cmd) {

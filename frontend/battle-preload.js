@@ -1,6 +1,6 @@
 import {suspended} from "./activity.js";
 import {assetURL} from "./resources.js";
-import {battleCues} from "./combat-physical.js";
+import {attackMovement,battleClips,battleCues} from "./combat-physical.js";
 
 // One encounter owns the speculative requests. No actor, RNG, audio context or
 // WebGL objects are created until the real script or collision starts a fight.
@@ -84,16 +84,24 @@ export function battlePreload(bootstrap) {
       });
       for (const a of [...allies,...enemies]) {
         const actions=catalog.actions[a.model];
-        const poses=a.ally?["z04","z16","z17"]:["z1"];
+        const sword=a.ally && swords.find(w=>w.number===a.gear[0]);
+        const clips=battleClips(a,sword);
+        const poses=[clips.idle,clips.attack,clips.hurt];
+        if (attackMovement(a)==="run") poses.push(clips.run);
+        if (a.ally) poses.push("z16","z17",clips.dead,clips.guardHurt,clips.dodge);
         for (const pose of poses) {
           const id=actions?.[pose];
           if (id!=null) add("model/"+catalog.pack+"/"+id+"?animation=true","json",data=>{
             for (const m of data.materials) if (m.id!=null) texture(m.id);
           });
         }
-        const sword=a.ally && swords.find(w=>w.number===a.gear[0]);
-        if (sword) add("swords/"+sword.key,"json",data=>image("texture/"+data.pack+"/"+data.map.id));
+        if (sword) {
+          const blade=data=>image("texture/"+data.pack+"/"+data.map.id);
+          add("swords/"+sword.key,"json",blade);
+          if (sword.kind==="镰刀" && clips.attack==="z02") add("swords/"+sword.key+"?z02=true","json",blade);
+        }
       }
+      add("combat/spells/-470");
       texture(catalog.lineup.ring);
       texture(catalog.lineup.center);
       for (const key of battleCues([...allies,...enemies])) if (key) add("story/sound/"+key,"sound");
