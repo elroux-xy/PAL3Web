@@ -77,7 +77,7 @@ button.gRow:hover,.gRow.current{background:linear-gradient(90deg,#fffbd1ae,#c6ff
 .gBook .gLore{font-size:14px;line-height:16px;letter-spacing:1px;color:#28190d}
 .gSave{line-height:24px;text-align:left;font-size:14px}
 .gSave>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#gameDialog .gSaveRow{touch-action:none;-webkit-touch-callout:none}
+#gameDialog :is(.gSaves,.gSaveRow,.gSaveRow *){touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .gSaveRow>*{pointer-events:none}
 .gSaveRow>.gArt:nth-child(-n+3){opacity:0}
 .gSaveRow:not([aria-pressed=true]):not(:hover)>.gArt:first-child,

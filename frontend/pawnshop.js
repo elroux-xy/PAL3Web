@@ -22,7 +22,9 @@ export function previewDividend(state,stage) {
 export function dividend(game,state) {
   const shop=pawn(state),level=rules(game,state);
   const weights=level["DIVIDEND_"+sections[shop.manage]];
-  const adjustment=(index,key)=>weights[["hi","mi","lo"][index]+"_"+key+"Plus"];
+  // HSL coefficients are single precision. Round the coefficient before
+  // multiplying, so e.g. 125000 × (1 - 0.2f) truncates to 99999.
+  const adjustment=(index,key)=>Math.fround(weights[["hi","mi","lo"][index]+"_"+key+"Plus"]);
   const extra=adjustment(shop.period,"Period")+adjustment(shop.accrual,"Accrual")+adjustment(shop.unhock,"UnHock");
   // Native rounding is nearest even, followed by truncation of the weighted amount.
   const raw=Math.fround((state.pawnInvestment??0)*Math.fround(level.BaseDividend));
@@ -43,7 +45,7 @@ export function collect(game,state) {
 const protectedItem=id=>id===6427 || id>=6119 && id<=6125 || id>=6408 && id<=6413;
 const questAntiques=new Set([6001,6010,6021,6023,6025,6026]);
 export const sellable=item=>item?.price>0 && ![0,6].includes(item.kind) && item.id!==6603 && !protectedItem(item.id);
-const price=(game,state,item)=>Math.trunc(item.price*rules(game,state).BuyDiscount);
+const price=(game,state,item)=>Math.trunc(item.price*Math.fround(rules(game,state).BuyDiscount));
 function sample(pool,count,random) {
   const result=[];
   while (pool.length && result.length<count) result.push(pool.splice(Math.floor(random()*pool.length),1)[0]);
@@ -120,6 +122,31 @@ export function sell(game,state,id,count) {
   if (owned===count) state.inventory.delete(id);
   else state.inventory.set(id,owned-count);
   return true;
+}
+
+// The trade screen can settle several rows at once. Stage both the bag
+// and the current stock so an invalid last row cannot charge earlier ones.
+export function pawnTrade(game,state,selling) {
+  const prices=new Map(selling?[]:offers(game,state).map(({id,price})=>[id,price]));
+  function commit(basket) {
+    const shop=pawn(state),batch=shop.stock[shop.manage];
+    const draft={...state,inventory:new Map(state.inventory)};
+    if (!selling) {
+      const copy={...batch,sold:new Set(batch.sold)};
+      draft.pawn={...shop,stock:{...shop.stock,[shop.manage]:copy}};
+    }
+    for (const [id,n] of basket) {
+      if (selling?!sell(game,draft,id,n):n!==1 || !prices.has(id) || !purchase(game,draft,id)) return false;
+    }
+    state.money=draft.money;
+    for (const id of basket.keys()) {
+      if (draft.inventory.has(id)) state.inventory.set(id,draft.inventory.get(id));
+      else state.inventory.delete(id);
+      if (!selling) {batch.sold.add(id);prices.delete(id);}
+    }
+    return true;
+  }
+  return {fields:{},pawn:{selling,prices,sellable,commit}};
 }
 
 export function exhibit(world,game,state) {

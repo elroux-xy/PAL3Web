@@ -15,18 +15,19 @@ const weapons=[["武器","equip/weapon",k=>k===11],["暗器","prop/attack",k=>k=
 const protectedItem=id=>id>=6408 && id<=6413 || id===6427 || id>=6119 && id<=6125;
 
 export function shop(panel,game,shopData,state,path) {
-  const {fields:f,stock,discounts}=shopData;
+  const {fields:f,stock,discounts,pawn}=shopData;
   return panel.open(({root,clear,finish,picture,label,control,model,prompt,note,play})=>{
     const basket=new Map();
     const owned=id=>state.inventory.get(id)||0;
     let selling,category,offset,selected,minimum,attempts;
     const tabs=()=>selling?categories:f.ST==="1"?weapons:[];
-    const price=id=>Math.floor(game.items[id].price/(selling?2:1));
+    const price=id=>pawn?.prices.get(id)??Math.floor(game.items[id].price/(selling?2:1));
     const total=()=>[...basket].reduce((sum,[id,n])=>sum+n*price(id),0);
-    const capacity=id=>selling?owned(id):99-owned(id);
+    const capacity=id=>selling?owned(id):pawn?Number(owned(id)<99):99-owned(id);
     const canOffer=()=>!selling && f.DK==="1" && discounts.length>0 && category===0 &&
       [...basket.keys()].every(id=>game.items[id].kind>=7);
     function home() {
+      if (pawn) return finish();
       clear(()=>finish());basket.clear();
       picture(flag+"flagt",361,134);
       const options=[["买道具",()=>open(false)],["卖东西",()=>open(true)],["聊天",()=>finish(Number(f.M_ID))],["退出",()=>finish()]];
@@ -38,13 +39,18 @@ export function shop(panel,game,shopData,state,path) {
       picture(flag+"flagb",361,263);
     }
     function open(sale) {
-      if (!sale && state.refused===path) {clear();note(f.HarshTalkbuy,home,350,150);return;}
+      if (!pawn && !sale && state.refused===path) {clear();note(f.HarshTalkbuy,home,350,150);return;}
       selling=sale;category=offset=attempts=0;minimum=5;selected=null;
       browse(sale?f.EntrySale:f.EntryBuy);
     }
     function settle(cost,reply=f.NormalAcptTalk) {
       if (cost>state.money && !selling) return browse(f.NoEnoughMoney||"文钱不足");
       for (const [id,n] of basket) if (n>capacity(id)) return browse(selling?"数量不足":"行囊已满");
+      if (pawn) {
+        if (!pawn.commit(basket)) return browse("交易未完成，请核对数量与余额。");
+        basket.clear();
+        return browse((selling?"售出":"购入")+" · "+cost+" 文");
+      }
       for (const [id,n] of basket) {
         const count=owned(id)+(selling?-n:n);
         if (count) state.inventory.set(id,count);
@@ -57,6 +63,7 @@ export function shop(panel,game,shopData,state,path) {
     function checkout() {
       if (!basket.size) return browse("请先调整交易数量。");
       const cost=total();
+      if (pawn) return settle(cost);
       prompt("确定"+(selling?"卖出":"购买")+"这些物品吗？\n合计 "+cost+" 文",()=>settle(cost),()=>browse(f.NormalCnslTalk));
     }
     const equip="ui/assistant/equip/";
@@ -113,9 +120,9 @@ export function shop(panel,game,shopData,state,path) {
       const cancel=()=>browse(f.NormalCnslTalk);
       clear(lines?cancel:home,lines?null:checkout);
       const groups=tabs(),showTabs=groups.length && !lines,limit=showTabs?12:13;
-      const ids=(selling?[...state.inventory.keys()]:stock).filter(id=>{
+      const ids=(selling?[...state.inventory.keys()]:pawn?[...pawn.prices.keys()]:stock).filter(id=>{
         const item=game.items[id];
-        return item?.price>0 && item.kind && item.kind!==6 && (!selling || !protectedItem(id)) &&
+        return item?.price>0 && item.kind && item.kind!==6 && (!selling || (pawn?pawn.sellable(item):!protectedItem(id))) &&
           (!groups.length || groups[category][2](item.kind));
       });
       const last=Math.max(0,ids.length-limit);
@@ -133,7 +140,7 @@ export function shop(panel,game,shopData,state,path) {
       picture(bar+"stpbarr",771,562,29,38);
       control("退出商店",()=>finish(),bar+"exit",763,550);
       control("确定",checkout,normal+"yes",299,570);
-      control("取消",home,normal+"no",selling?520:612,570);
+      control("取消",home,normal+"no",selling || pawn?520:612,570);
       let offer;
       if (showTabs) groups.forEach(([name,key],i)=>{
         control(name,()=>{category=i;offset=0;selected=null;browse();},menu+key,470+i*53,30,
@@ -150,13 +157,13 @@ export function shop(panel,game,shopData,state,path) {
       let preview=[];
       function update() {
         preview.forEach(el=>el.remove());preview=[];
-        if (!selling) {
+        if (!selling && !pawn) {
           offer?.remove();
           offer=control("还价",()=>bargain(),assist+"bdicker",456,570,canOffer()?null:assist+"undicker");
           offer.disabled=!canOffer();
         }
         money.textContent="持有 "+state.money+"　　　　累计 "+total();
-        if (selected==null) {feedback.textContent=message||"没有可以出售的物品。";return;}
+        if (selected==null) {feedback.textContent=message||(selling?"没有可以出售的物品。":"本批死当物已售罄。");return;}
         const item=game.items[selected];
         if (!selling) comparison(item,preview);
         const [intro,...extra]=item.description.split("\n");
@@ -228,6 +235,6 @@ export function shop(panel,game,shopData,state,path) {
         el.onmouseleave=el.onblur=()=>previewPrice(total());
       }
     }
-    home();
+    if (pawn) open(pawn.selling);else home();
   });
 }

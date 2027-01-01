@@ -231,21 +231,27 @@
   color:#fff8d5;font:17px/1.7 var(--serif);white-space:pre;animation:flyOpen .5s ease-in-out}
 .flyResult .nativeFrame{grid-template-columns:32px 1fr 32px;grid-template-rows:32px 1fr 32px}
 @keyframes flyOpen{from{transform:scale(.24)}}
-.favorPanel.pawnPanel{width:min(640px,95vw);border:3px double #e2bd82;background:
-  radial-gradient(ellipse at top left,#29504a,transparent 62%),#102b2b;box-shadow:inset 0 0 36px #0005,0 12px 50px #0007}
-.pawnLedger,.pawnPolicy{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;margin:16px 0}
-.pawnLedger{background:#eddbb0;color:#58452d;padding:10px 14px;border-block:3px double #9d7950;font-size:14px}
-.pawnLedger strong{display:block;font-size:clamp(14px,3.5vw,20px);color:#763d24}
-.pawnPolicy strong{color:#fad59e}
-.pawnGrid,.pawnScale,.pawnBrowser{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0}
-.pawnPanel small{display:block;font-size:13px;color:#c2dbcd}
-.pawnPanel .on,.pawnPanel button:hover:not(:disabled){background:#eddbb0;color:#352419}
-.pawnPanel .on small,.pawnPanel button:hover small{color:inherit}
-.pawnPanel input{width:100%;margin:10px 0;accent-color:#c6a566;font:inherit}
-.pawnPanel input[type=number]{padding:6px;color:#ffedbe;background:#0b2525;border:1px solid #809589}
-.pawnBrowser{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.pawnBrowser canvas{width:min(100%,210px);display:block;margin:auto}
-.pawnItems{display:grid;gap:4px;align-content:start;max-height:42dvh;overflow:auto;position:relative}
-.pawnStatus{color:#ffe4ad}
-@media(max-width:510px){.flyControls span{font-size:11px}.pawnPanel button{padding:6px 8px}.pawnLedger{padding:7px}}
+.pawnPanel::backdrop{background:#000b}
+.craftDialog.pawnPanel .pawnOption:is(:disabled,[aria-pressed=true]){filter:none}
+.pawnOption>.gArt:first-child:nth-last-child(2){opacity:1}
+.pawnOption .pawnLabel.short{letter-spacing:.65em;padding-left:.65em}
+.pawnLabel{position:absolute;inset:0;display:grid;place-items:center;font: bold 14px/1 SimSun,var(--serif);
+  color:#1315fa;letter-spacing:.15em;padding-left:.15em;pointer-events:none}
+.pawnPanel .gQuestion{color:#1aec32}
+.pawnPanel .pawnAccounts{background:#0c302ecf;color:#f9e4ad;border:1px solid #80a59c;border-radius:5px;font:16px var(--serif)}
+.pawnPanel .pawnAccounts:is(:focus-visible,:hover){background:#20625a}
+.pawnBook.favorPanel{max-height:none;padding:20px;border:3px double #e2bd82}
+.pawnLedger{display:flex;justify-content:space-between;gap:4px;margin:12px 0;background:#eddbb0;color:#58452d;
+  padding:8px 14px;border-block:3px double #9d7950;font-size:14px}
+.pawnLedger strong{display:block;font-size:18px;color:#763d24}
+.pawnScale,.pawnBrowser{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.pawnScale button{padding:3px}
+.pawnBook .on{background:#eddbb0;color:#352419}
+.pawnBook input{width:100%;accent-color:#c6a566;font:inherit}
+.pawnBook input[type=number]{padding:4px;color:#ffedbe;background:#0b2525;border:1px solid #809589}
+.pawnBook p{margin:10px 0}
+.pawnBrowser canvas{display:block;margin:auto}
+.pawnItems{display:grid;gap:4px;align-content:start;max-height:280px;overflow:auto}
+.pawnStatus{color:#ffe4ad;text-align:center;line-height:40px;text-shadow:1px 1px 3px #000}
+@media(max-width:510px){.flyControls span{font-size:11px}}
 .eventPanel.behindService,.eventPanel.behindService::backdrop{opacity:0}
