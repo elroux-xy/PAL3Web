@@ -1,4 +1,7 @@
 *{box-sizing:border-box}
+/* Repeated single-finger taps are game input. Keep panning and pinch zoom,
+   including in scrollable panels. Dedicated drag surfaces still use none. */
+:where(html,body,body *){touch-action:manipulation}
 :root{--ink:#213c39;--jade:#18695e;--muted:#647973;--line:#e5e5db;--paper:#fffdf7;--serif:"STKaiti","KaiTi","Songti SC","SimSun",serif}
 body{margin:0;color:var(--ink);font:15px/1.6 "Microsoft YaHei","PingFang SC",sans-serif;background:radial-gradient(ellipse at top left,#e1ece5,transparent 52%),radial-gradient(ellipse at bottom right,#e8ece0,transparent 55%),#f6f4eb;min-height:100vh}
 button,input,select{font:inherit;color:inherit;min-width:0}
